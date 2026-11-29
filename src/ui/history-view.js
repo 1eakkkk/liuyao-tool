@@ -86,7 +86,7 @@ function renderStats(){
   // 卦数里容易让人误以为都是AI解读；这里把"提示词导出"单独报个数，list.length依然是总条数。
   const promptCount = list.filter(r => r.type === 'prompt').length;
   const breakdown = promptCount ? `（AI解读${list.length-promptCount} · 提示词导出${promptCount}）` : '';
-  aiStats.innerHTML = `累计 <b>${list.length}</b> 卦${breakdown} · 问答共 <b>${totalRounds}</b> 轮 · 共 <b>${lifetime.tokens.toLocaleString()}</b> tokens · 约 <b>¥${lifetime.cost.toFixed(4)}</b>`;
+  aiStats.innerHTML = `累计 <b>${list.length}</b> 卦${breakdown} · 问答共 <b>${totalRounds}</b> 轮 · 共 <b>${lifetime.tokens.toLocaleString()}</b> tokens · DeepSeek 已估算费用 <b>¥${lifetime.cost.toFixed(4)}</b>`;
 }
 
 function historyGroupLabel(ts, now = new Date()){
@@ -159,9 +159,10 @@ function renderHistory(){
     // roleLabel/styleLabel 是后加的字段，早于这次改动生成的老记录里没有，
     // 这里做兼容：没有就不拼这一截，不显示"undefined · undefined"这种东西。
     const configLabel = r.roleLabel ? `${r.roleLabel}${r.styleLabel ? '·' + r.styleLabel : ''}` : '';
+    const compatibleMeta = `${r.totalTokens == null ? '未返回用量' : `token共${r.totalTokens}`} · 当前为自定义接口，费用以服务商账单为准`;
     const baseMetaText = isPrompt
       ? '未直接调用AI，仅生成提示词'
-      : r.externalOnly ? '外部 AI 回复，本站未产生 API 费用' : `token共${r.totalTokens||0} · 约¥${(r.costYuan||0).toFixed(4)}`;
+      : r.externalOnly ? '外部 AI 回复，本站未产生 API 费用' : r.provider === 'compatible' ? compatibleMeta : `token共${r.totalTokens||0} · 约¥${(r.costYuan||0).toFixed(4)}`;
     const metaText = configLabel ? `${baseMetaText} · ${configLabel}` : baseMetaText;
     const questionHtml = `<div class="history-turn history-turn-user history-q-top"><b>问：</b>${escapeHtml(firstQuestion)}</div>`;
     // roleCustomText/styleCustomText 是这次改动新加的字段，只有"当时选的正是自定义档"才会

@@ -1,8 +1,7 @@
 import { annotateShichen, annotateGanzhiDay, stripMarkdown } from './text.js';
 import { effectivePriceTable, isBeijingPeakHour, currentEffortPreset } from './preferences.js';
 import { addLifetimeUsage } from '../storage/history.js';
-import { loadModelChoice, loadApiKey } from '../storage/settings.js';
-import { DEEPSEEK_BASE_URL } from './config.js';
+import { activeProvider, apiRequestHeaders, COMPATIBLE_BILLING, providerReady } from './provider.js';
 
 
 
@@ -12,43 +11,44 @@ import { DEEPSEEK_BASE_URL } from './config.js';
 // signal: 可选的 AbortSignal，用户点"停止生成"或者页面要中断请求时传入——
 // 无论是用户主动停止、还是网络中途断线导致 reader.read() 抛错，都不再把已经吃进来的部分文字
 // 跟着错误一起丢掉，而是保留下来当作这次的最终答案（打上"未完成"标记），这两种情况处理逻辑是通用的。
-async function callDeepSeekRaw(messages, onDelta, signal){
-  const apiKey = loadApiKey();
-  if(!apiKey){
-    throw new Error('还没有配置 DeepSeek API Key，点右上角"设置"填一下。');
-  }
+async function callDeepSeekRaw(messages, onDelta, signal, provider = activeProvider()){
+  const compatible = provider.id !== 'deepseek';
+  if (!providerReady(provider)) throw Error('请先在设置中完成当前接口配置。');
 
   const startTime = Date.now();
   const requestIsPeak = isBeijingPeakHour();
-  const requestPrice = {...(requestIsPeak ? effectivePriceTable().peak : effectivePriceTable().offpeak)};
+  const requestPrice = compatible ? null : {...(requestIsPeak ? effectivePriceTable().peak : effectivePriceTable().offpeak)};
+  const interrupted = (raw, reason) => ({
+    ...buildInterruptedResult(raw, startTime, reason),
+    ...(compatible ? { provider: 'compatible', totalTokens: null, costYuan: null } : {}),
+  });
   let response;
   try{
-    response = await fetch(`${DEEPSEEK_BASE_URL}/chat/completions`, {
+    response = await fetch(provider.chat, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
-      },
+      headers: apiRequestHeaders(provider),
+      ...(compatible ? { redirect: 'error' } : {}),
       body: JSON.stringify({
-        model: loadModelChoice(),
-        max_tokens: currentEffortPreset().max_tokens,
-        thinking: { type: 'enabled' },
-        reasoning_effort: currentEffortPreset().reasoning_effort,
+        model: provider.model,
+        ...(compatible ? {} : { max_tokens: currentEffortPreset().max_tokens,
+          thinking: { type: 'enabled' }, reasoning_effort: currentEffortPreset().reasoning_effort }),
         messages,
         stream: true,
-        stream_options: { include_usage: true }, // 让最后一个chunk带上usage，不然流式模式下拿不到token数
+        ...(compatible ? {} : { stream_options: { include_usage: true } }),
       }),
       signal,
     });
   }catch(e){
     if(e?.name === 'AbortError'){
       // 请求还没收到任何响应就被停止了（比如网速慢、刚点完就手动停止），没有任何文字可保留
-      return buildInterruptedResult('', startTime, 'user');
+      return interrupted('', 'user');
     }
+    if (compatible) throw Error('无法连接当前接口，请检查地址、网络和跨域（CORS）权限。');
     throw new Error('连不上 DeepSeek 服务器，检查一下网络连接，或者稍后再试一次。');
   }
 
   if(!response.ok){
+    if (compatible) throw Error(`兼容接口请求失败（${response.status}），请检查地址、模型与 Key 权限。`);
     if(response.status === 401){
       throw new Error('DeepSeek API Key 不对或者已经失效，去"设置"里重新填一下。');
     }
@@ -105,12 +105,22 @@ async function callDeepSeekRaw(messages, onDelta, signal){
 
   if(!sawDone || finishReason !== 'stop') interruptReason = interruptReason || (finishReason === 'length' ? 'limit' : 'network');
   if(interruptReason && !usage){
-    return buildInterruptedResult(rawText, startTime, interruptReason);
+    return interrupted(rawText, interruptReason);
   }
 
   const elapsedSeconds = (Date.now() - startTime) / 1000;
   const cleanText = annotateGanzhiDay(annotateShichen(stripMarkdown(rawText)));
 
+  if (compatible) {
+    const count = usage?.total_tokens;
+    const sum = [usage?.prompt_tokens, usage?.completion_tokens];
+    const valid = n => Number.isSafeInteger(n) && n >= 0;
+    const totalTokens = valid(count) ? count : sum.every(valid) && valid(sum[0] + sum[1]) ? sum[0] + sum[1] : null;
+    if (totalTokens !== null) addLifetimeUsage(0, totalTokens);
+    const partial = interruptReason ? interrupted(rawText, interruptReason) : {};
+    return { ...partial, text: interruptReason ? partial.text : cleanText, elapsedSeconds,
+      totalTokens, costYuan: null, provider: 'compatible', interrupted: !!interruptReason };
+  }
   usage = usage || {};
   const promptTokens = usage.prompt_tokens || 0;
   const completionTokens = usage.completion_tokens || 0;
@@ -137,6 +147,10 @@ async function callDeepSeekRaw(messages, onDelta, signal){
 // 带usage的chunk），所以这里费用按0算、并且标注清楚"未完成"，不能假装是完整解读的账单。 ----
 function resultUsageText(result){
   const state=result.interrupted?({user:'已停止',limit:'达到长度上限',network:'网络中断'}[result.interruptReason]||'未完成'):'完成';
+  if (result.provider === 'compatible') {
+    const usage = result.totalTokens === null ? '未返回用量' : `token共${result.totalTokens}`;
+    return `${state} · 耗时 ${result.elapsedSeconds.toFixed(1)}s · ${usage} · ${COMPATIBLE_BILLING}`;
+  }
   const usage=result.interrupted&&!result.usageKnown?'用量未收全，费用未知（零值不代表免费）':`token共${result.totalTokens} · 约¥${result.costYuan.toFixed(4)}`;
   return `${state} · 耗时 ${result.elapsedSeconds.toFixed(1)}s · ${usage} · 以 DeepSeek 账单为准`;
 }

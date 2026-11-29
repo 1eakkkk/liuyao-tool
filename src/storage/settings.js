@@ -76,4 +76,30 @@ function loadEffortChoice(){ return safeGetItem(LS_KEY_EFFORT) || 'max'; }
 
 function saveEffortChoice(v){ safeSetItem(LS_KEY_EFFORT, v); }
 
+const PROVIDER_KEY = 'liuyao_ai_provider_v1';
+const compatibleIds = ['siliconflow', 'openrouter', 'custom'];
+
+export function loadProviderSettings() {
+  try {
+    const saved = JSON.parse(safeGetItem(PROVIDER_KEY));
+    const profiles = {};
+    for (const id of compatibleIds) {
+      const p = saved?.profiles?.[id];
+      if (p && ['baseUrl', 'model', 'key'].every(field => typeof p[field] === 'string')) {
+        profiles[id] = { baseUrl: p.baseUrl, model: p.model, key: p.key };
+      }
+    }
+    return { active: Object.hasOwn(profiles, saved?.active) ? saved.active : 'deepseek', profiles };
+  } catch {
+    return { active: 'deepseek', profiles: {} };
+  }
+}
+
+export function saveProviderSettings(id, profile) {
+  const settings = loadProviderSettings();
+  if (compatibleIds.includes(id)) settings.profiles[id] = profile;
+  settings.active = id;
+  return safeSetItem(PROVIDER_KEY, JSON.stringify(settings));
+}
+
 export { LS_KEY_ROLE, LS_KEY_CUSTOM_ROLE, loadRoleChoice, saveRoleChoice, loadCustomRole, saveCustomRole, LS_KEY_MODEL, loadModelChoice, saveModelChoice, LS_KEY_PRICE_OVERRIDE, loadPriceOverride, savePriceOverride, clearPriceOverride, LS_KEY_API, LS_KEY_STYLE, LS_KEY_CUSTOM_STYLE, LS_KEY_EFFORT, loadApiKey, saveApiKey, clearApiKey, loadStyleChoice, saveStyleChoice, loadCustomStyle, saveCustomStyle, loadEffortChoice, saveEffortChoice };

@@ -190,6 +190,8 @@ body.experience .reading-intro {position:relative;margin:8px 0 36px;}
 :root body.experience .settings-close {background:var(--ui-subtle);color:var(--ui-text);border:0;border-radius:50%;width:44px;min-height:44px;height:44px;font-weight:400;}
 :root body.experience dialog::backdrop {background:var(--overlay);backdrop-filter:blur(8px);}
 :root body.experience .settings-group {background:transparent;border-radius:0;}
+#compatibleProviderFields {margin-block:16px;}
+#compatibleProviderFields input {width:100%; min-height:44px; padding:8px 12px;}
 :root body.experience :is(.settings-feedback,.settings-group-title) {color:var(--ui-text);}
 
 /* The journal is an independent, real dialog, while the working page survives. */

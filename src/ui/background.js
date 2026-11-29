@@ -1,5 +1,5 @@
 import {searchWithPublicExcerpt} from '../ai/background-search.js';
-import {loadApiKey} from '../storage/settings.js';
+import {activeProvider} from '../ai/provider.js';
 import {addLifetimeUsage} from '../storage/history.js';
 import {renderBackgroundSources} from '../ai/output/background-view.js';
 const el=id=>document.getElementById(id);
@@ -9,7 +9,7 @@ export function clearBackground(){generation++;controller?.abort();background=nu
   el('backgroundSources').replaceChildren();el('backgroundStatus').textContent='';el('backgroundStop').hidden=true;
 }
 export function selectedBackground(currentQuestion){
-  if(!background||!el('backgroundConfirm').checked)return null;
+  if(activeProvider().id !== 'deepseek'||!background||!el('backgroundConfirm').checked)return null;
   if(currentQuestion.trim()!==question)throw Error('问题已变化，请重新核对背景对象。');
   return background;
 }
@@ -23,9 +23,18 @@ export function initializeBackground(){
   el('backgroundConfirm').addEventListener('change',()=>{if(el('backgroundConfirm').checked)question=el('questionInput').value.trim();});
   el('readingMode').addEventListener('change',()=>{el('backgroundCheck').hidden=el('readingMode').value!=='structured';if(el('backgroundCheck').hidden)clearBackground();});
   clearBackground();
+  function syncProvider() {
+    const compatible = activeProvider().id !== 'deepseek';
+    if (compatible) clearBackground();
+    el('backgroundProviderNote').hidden = !compatible;
+    el('backgroundProviderControls').hidden = compatible;
+  }
+  document.addEventListener('ai-provider:change', syncProvider);
+  syncProvider();
   el('backgroundSearchBtn').addEventListener('click',async()=>{
-    if(controller)return;
-    const term=el('backgroundSubject').value.trim(),key=loadApiKey();
+    const provider = activeProvider();
+    if (controller || provider.id !== 'deepseek') return;
+    const term = el('backgroundSubject').value.trim(), key = provider.key;
     if(!term||term.length>40){el('backgroundStatus').textContent='请填写待核实的公开名称。';return;}
     if(!key){el('backgroundStatus').textContent='本站查询需要 DeepSeek Key；可以先导出提示词，向外部 AI 补充背景。';return;}
     background=null;invalidate();el('backgroundSources').replaceChildren();el('backgroundConfirmLabel').hidden=true;

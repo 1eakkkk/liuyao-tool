@@ -2,6 +2,7 @@ import { normalizeLegacyCast } from '../../core/normalize.js';
 import { buildOutputContext, hashOutput } from './context.js';
 import { buildOutputMessages, JUDGMENT_GUIDANCE, COMPACT_READING_GUIDANCE } from './prompt.js';
 import { parseOutputAnswer } from './parse.js';
+import { unwrapCompatibleJson } from '../compatible-json.js';
 import { MAX_RESPONSE_CHARS } from './contract.js';
 import {selectionMessages} from './selection.js';
 import {normalizeCompletion,completionIssue} from './completion.js';
@@ -67,7 +68,10 @@ export function appendReadingTurn(session, prepared, raw, completed, source, usa
   const transport=source==='api'?normalizeCompletion(completion):null;
   const issue=completionIssue(transport),finished=!!completed&&!issue;
   const envelope=source==='external'&&allowEnvelope===true;
-  let result = parseOutputAnswer(raw, prepared.context, { completed:finished,allowEnvelope:envelope });
+  const compatible = source === 'api' && usage?.provider === 'compatible';
+  const json = compatible && finished && raw.length <= MAX_RESPONSE_CHARS ? unwrapCompatibleJson(raw) : raw;
+  let result = parseOutputAnswer(json, prepared.context, { completed:finished,allowEnvelope:envelope });
+  if (json !== raw && result.status === 'fallback') result = { ...result, display_text: raw };
   if(issue)result={...result,issues:[{code:issue,path:'$'}]};
   const turn = { question: prepared.question, raw: raw.slice(0, MAX_RESPONSE_CHARS + 1), completed: finished,
     source, result, context: prepared.context, usage, ...(transport?{completion:transport}:{}),...(envelope?{inputEnvelopeVersion:1}:{}), ...(prepared.backgroundSearch ? {backgroundSearch:prepared.backgroundSearch} : {}) };
@@ -106,10 +110,12 @@ export async function restoreReadingSession(raw) {
     if (typeof t.raw !== 'string' || t.raw.length > MAX_RESPONSE_CHARS + 1 || typeof t.completed !== 'boolean') throw Error('保存的回复损坏');
     const prepared = await (session.outputFormat==='selection-2'?prepareSelectedReadingTurn:t.backgroundSearch ? prepareCompactReadingTurn : prepareReadingTurn)(session, t.question, {backgroundSearch:t.backgroundSearch ?? null});
     const u = t.usage;
+    const compatibleUsage = u?.provider === 'compatible' && u.cost === null;
     const validUsage = u && Number.isFinite(u.seconds) && u.seconds >= 0 &&
-      ((u.total === null && u.cost === null) || (Number.isSafeInteger(u.total) && u.total >= 0 && Number.isFinite(u.cost) && u.cost >= 0));
+      ((u.total === null && u.cost === null) || (Number.isSafeInteger(u.total) && u.total >= 0 &&
+        (compatibleUsage || (Number.isFinite(u.cost) && u.cost >= 0))));
     if(t.inputEnvelopeVersion!==undefined&&t.inputEnvelopeVersion!==1)throw Error('外部回复包装版本不兼容');
-    appendReadingTurn(session, prepared, t.raw, t.completed, t.source, validUsage ? { total: u.total, cost: u.cost, seconds: u.seconds } : null,
+    appendReadingTurn(session, prepared, t.raw, t.completed, t.source, validUsage ? { total: u.total, cost: u.cost, seconds: u.seconds, ...(compatibleUsage ? {provider:'compatible'} : {}) } : null,
       {completion:t.completion??null,allowEnvelope:t.inputEnvelopeVersion===1});
   }
   const pending = saved.pendingQuestion == null ? null : await (session.outputFormat==='selection-2'?prepareSelectedReadingTurn:saved.pendingBackgroundSearch ? prepareCompactReadingTurn : prepareReadingTurn)(session, saved.pendingQuestion, {backgroundSearch:saved.pendingBackgroundSearch ?? null});

@@ -19,11 +19,12 @@ import { renderStats, renderHistory } from '../ui/history-view.js';
 import { bindFeedback } from '../ui/outcome-feedback.js';
 import { tabButtons, switchTab } from '../ui/navigation.js';
 import { renderConversation, withThinkingIndicator, renderLive, hidePromptExportBoxes, showStopBtn, hideStopBtn, showPromptOutput } from '../ui/ai-view.js';
-import { updateApiKeyStatus, refreshPriceOverridePlaceholders, fillPriceOverrideInputs, lockApiKeyInput, unlockApiKeyInput } from '../ui/settings.js';
+import { activeProvider, providerReady } from '../ai/provider.js';
+import { initializeProviderSettings, updateApiKeyStatus, refreshPriceOverridePlaceholders, fillPriceOverrideInputs, lockApiKeyInput, unlockApiKeyInput } from '../ui/settings.js';
 import { showToast, showConfirm, ONBOARD_KEY, updateOnboardFade, openOnboard, closeOnboard } from '../ui/dialogs.js';
 import { bindCharCounter, copyTextToClipboard, replayFadeIn } from '../ui/helpers.js';
 import { svg, dayGanzhiSelect, dayLookupDateInput, castBtn, plateWrap, castModeToggle, systemCastPanel, manualCastPanel, manualCastBtn, onboardCloseBtn, helpFab, onboardScroll, questionInput, questionCharCounter, interpretBtn, aiStatus, aiResult, aiMeta, copyRow, copyResultBtn, copyAllBtn, clearResultBtn, promptBtn, promptOutputBox, promptOutputText, copyPromptBtn, closePromptBtn, promptExtraTools, promptExtraToggle, cleanupInputText, cleanupOutputText, cleanupRunBtn, cleanupCopyRow, copyCleanupBtn, followUpExportInput, followUpExportOutput, followUpExportBtn, followUpExportCopyRow, copyFollowUpExportBtn, followUpBox, followUpInput, followUpCharCounter, followUpBtn, followUpStatus, stopGenBtn, toggleSettingsBtn, aiSettings, apiKeyInput, saveKeyBtn, clearKeyBtn, styleSelect, customStyleWrap, customStyleInput, roleSelect, roleHint, customRoleWrap, customRoleInput, effortSelect, modelSelect, priceHit, priceMiss, priceOutput, savePriceOverrideBtn, resetPriceOverrideBtn, gotoAiTabBtn, toggleHistoryBtn, historyPanel, historyList, clearHistoryBtn } from '../ui/dom.js';
-import { interpretWithDeepSeek, followUpWithDeepSeek } from '../ai/interpreter.js';
+import { interpretWithProvider, followUpWithProvider } from '../ai/conversation-provider.js';
 import { formatCastDataForAI } from '../ai/formatter.js';
 import { resultUsageText } from '../ai/client.js';
 import { buildExportPromptText, buildExportFollowUpPromptText } from '../ai/prompt-builder.js';
@@ -343,6 +344,8 @@ document.getElementById('viewCurrentCastBtn').addEventListener('click', ()=>{
   });
 });
 
+initializeProviderSettings();
+
 // 初始化设置区域显示值
 {
   const existingKey = loadApiKey();
@@ -376,6 +379,7 @@ let settingsScrollStyle = '';
 let settingsTrigger = toggleSettingsBtn;
 function openSettings(trigger = toggleSettingsBtn, focusTarget = document.getElementById('closeSettingsBtn')) {
   settingsTrigger = trigger;
+  trigger.focus({preventScroll:true});
   settingsScrollStyle = document.documentElement.style.overflow;
   document.documentElement.style.overflow = 'hidden';
   document.getElementById('settingsFeedback').textContent = '';
@@ -669,7 +673,11 @@ copyFollowUpExportBtn.addEventListener('click', ()=>{
 });
 
 interpretBtn.addEventListener('click', async (event)=>{
-  if (!loadApiKey()) { openSettings(interpretBtn, apiKeyInput); return; }
+  const provider = activeProvider();
+  if (!providerReady(provider)) {
+    openSettings(interpretBtn, provider.id === 'deepseek' ? apiKeyInput : document.getElementById('providerKey'));
+    return;
+  }
   const physicalInput = castInputFromEvent(event);
   if (!document.getElementById('readingMode').value) { showToast('先选择解读方式', 'error'); return; }
   const question = questionInput.value.trim();
@@ -784,7 +792,7 @@ interpretBtn.addEventListener('click', async (event)=>{
     const requestConfig = {roleLabel: currentRoleLabel(), styleLabel: currentReplyStyleLabel(),
       roleCustomText: currentRoleCustomSnapshot(), styleCustomText: currentStyleCustomSnapshot()};
     try{
-      result = await interpretWithDeepSeek(question, castText, thinking.onDelta, controller.signal, structuredCast, selectedRulesMode());
+      result = await interpretWithProvider(question, castText, thinking.onDelta, controller.signal, structuredCast, selectedRulesMode());
     }finally{
       thinking.stop(); // 保底：万一中途出错/被中断，没等到第一个delta，也要把跳秒计时器停掉
       state.activeAbortController = null;
@@ -811,6 +819,7 @@ interpretBtn.addEventListener('click', async (event)=>{
         turns: state.currentConversation.turns.slice(),
         totalTokens: state.currentConversation.cumTokens,
         costYuan: state.currentConversation.cumCost,
+        ...(state.currentConversation.provider ? { provider: state.currentConversation.provider } : {}),
         isPeak: result.isPeak,
         ...requestConfig,
       });
@@ -977,9 +986,9 @@ followUpBtn.addEventListener('click', async ()=>{
     showToast('还没有可以追问的解读，先点一次"AI 解读"', 'error');
     return;
   }
-  if(!loadApiKey()){
-    aiSettings.classList.add('open');
-    showToast('先在下面"设置"里填一下 DeepSeek API Key', 'error');
+  if(!providerReady(activeProvider())){
+    openSettings(followUpBtn);
+    showToast('请先在设置中完成当前接口配置。', 'error');
     return;
   }
 
@@ -1011,7 +1020,7 @@ followUpBtn.addEventListener('click', async ()=>{
     });
     let result;
     try{
-      result = await followUpWithDeepSeek(followUpText, thinking.onDelta, controller.signal);
+      result = await followUpWithProvider(followUpText, thinking.onDelta, controller.signal);
     }finally{
       thinking.stop();
       state.activeAbortController = null;
@@ -1032,6 +1041,7 @@ followUpBtn.addEventListener('click', async ()=>{
         turns: state.currentConversation.turns.slice(),
         totalTokens: state.currentConversation.cumTokens,
         costYuan: state.currentConversation.cumCost,
+        ...(state.currentConversation.provider ? { provider: state.currentConversation.provider } : {}),
         isPeak: result.isPeak,
       });
       if(updated){

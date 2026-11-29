@@ -1,13 +1,14 @@
 import { maskApiKey } from './helpers.js';
 import { interpretBtn, promptBtn, apiKeyInput, apiKeyStatus, priceHit, priceMiss, priceOutput } from './dom.js';
-import { loadModelChoice, loadPriceOverride, loadApiKey } from '../storage/settings.js';
+import { loadModelChoice, loadPriceOverride, loadProviderSettings, saveProviderSettings } from '../storage/settings.js';
 import { PRICE_TABLES } from '../ai/config.js';
+import { activeProvider, PROVIDER_BASES, providerEndpoints, providerReady, resolveProvider, testProviderConnection } from '../ai/provider.js';
 
 
 
 // 两种入口始终可见；未配置 Key 时，AI 解读入口直接打开设置。
 function updateApiKeyStatus(){
-  const has = !!loadApiKey();
+  const has = providerReady(activeProvider());
   apiKeyStatus.textContent = has ? '● 已设置' : '○ 未设置';
   apiKeyStatus.classList.toggle('has-key', has);
   apiKeyStatus.classList.toggle('no-key', !has);
@@ -46,6 +47,74 @@ function unlockApiKeyInput(){
   apiKeyInput.value = '';
   apiKeyInput.readOnly = false;
   apiKeyInput.classList.remove('masked');
+}
+
+export function initializeProviderSettings() {
+  const el = id => document.getElementById(id);
+  const select = el('aiProviderSelect'), base = el('providerBaseUrl');
+  const model = el('providerModel'), key = el('providerKey');
+  const feedback = el('providerFeedback'), test = el('testProviderBtn');
+  let saved;
+  function renderDraft() {
+    saved = loadProviderSettings().profiles[select.value];
+    const official = select.value === 'deepseek';
+    el('deepseekKeyFields').hidden = !official;
+    el('compatibleProviderFields').hidden = official;
+    el('modelSelect').closest('.settings-group').hidden = !official;
+    el('priceOverrideGroup').hidden = !official;
+    base.value = saved?.baseUrl || PROVIDER_BASES[select.value];
+    model.value = saved?.model || '';
+    key.value = '';
+    key.placeholder = saved?.key ? '已保存，留空沿用' : '本机接口无鉴权时可留空';
+    feedback.textContent = '';
+  }
+  function draft() {
+    const id = select.value;
+    if (id === 'deepseek') return { provider: resolveProvider(id) };
+    const routes = providerEndpoints(base.value);
+    const sameOrigin = saved && new URL(saved.baseUrl).origin === new URL(routes.chat).origin;
+    const profile = { baseUrl: base.value.trim(), model: model.value.trim(),
+      key: key.value.trim() || (sameOrigin ? saved.key : '') };
+    return { profile, provider: resolveProvider(id, profile) };
+  }
+  function resetDraft() {
+    select.value = activeProvider().id;
+    renderDraft();
+  }
+  select.addEventListener('change', renderDraft);
+  base.addEventListener('input', () => {
+    key.value = '';
+    key.placeholder = '请输入此地址对应的 Key';
+  });
+  el('saveProviderBtn').addEventListener('click', () => {
+    try {
+      const { profile, provider } = draft();
+      if (profile && !providerReady(provider)) throw Error('请填写模型 ID 和接口所需的 Key。');
+      if (!saveProviderSettings(provider.id, profile)) return;
+      resetDraft();
+      updateApiKeyStatus();
+      document.dispatchEvent(new Event('ai-provider:change'));
+      feedback.textContent = '接口已保存并生效。';
+    } catch (error) { feedback.textContent = error.message; }
+  });
+
+  let probe = null;
+  test.addEventListener('click', async () => {
+    if (probe) return;
+    const controller = new AbortController();
+    probe = controller;
+    test.disabled = true;
+    const timer = setTimeout(() => controller.abort(), 8000);
+    feedback.textContent = '正在读取模型列表…';
+    try {
+      const { provider } = draft();
+      const found = await testProviderConnection(provider, controller.signal);
+      feedback.textContent = `模型列表可访问。${found ? '已找到所填模型。' : '列表未找到所填模型。'} 此检测不验证生成权限。`;
+    } catch (error) { feedback.textContent = error.message; }
+    finally { clearTimeout(timer); probe = null; test.disabled = false; }
+  });
+  el('aiSettings').addEventListener('close', () => { probe?.abort(); resetDraft(); });
+  resetDraft();
 }
 
 export { updateApiKeyStatus, refreshPriceOverridePlaceholders, fillPriceOverrideInputs, lockApiKeyInput, unlockApiKeyInput };

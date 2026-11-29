@@ -404,6 +404,8 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
       </div>
       <details id="backgroundCheck" class="background-check" hidden>
         <summary>核实背景（可选）</summary>
+        <p id="backgroundProviderNote" hidden>联网核实仅支持 DeepSeek 官方接口。</p>
+        <div id="backgroundProviderControls">
         <p class="reading-note">只填公开对象名称，不填私人问题。使用 DeepSeek 搜索及 Jina 公开网页读取，搜索会产生 API 费用。</p>
         <label for="backgroundSubject">待核实对象</label>
         <input id="backgroundSubject" maxlength="40" autocomplete="off" placeholder="例如：王者万象棋">
@@ -411,6 +413,7 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
         <p id="backgroundStatus" class="reading-note" role="status" aria-live="polite"></p>
         <div id="backgroundSources"></div>
         <label id="backgroundConfirmLabel" class="background-confirm" hidden><input id="backgroundConfirm" type="checkbox">我已核对对象及适用模式，将此背景用于当前问题</label>
+        </div>
       </details>
       <div class="ai-row compose-actions">
         <button class="ai-btn" id="interpretBtn">AI 解读</button>
@@ -494,6 +497,28 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
         <p id="structuredSettingsNote" class="note" hidden>结构化模式支持回复篇幅与自定义语气；字数为生成目标，不保证精确达标，也不会为了凑数补造内容。</p>
 
         <div class="settings-group">
+          <label for="aiProviderSelect">AI 接口</label>
+          <select id="aiProviderSelect">
+            <option value="deepseek">DeepSeek 官方（默认）</option>
+            <option value="siliconflow">硅基流动 SiliconFlow</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="custom">自定义 OpenAI 兼容</option>
+          </select>
+          <div id="compatibleProviderFields" hidden>
+            <div class="settings-field"><label for="providerBaseUrl">Base URL</label><input type="url" id="providerBaseUrl" autocomplete="off" spellcheck="false" placeholder="https://example.com/v1"></div>
+            <p class="ai-key-hint">若接口不是标准 /v1 路径，可直接填写完整 /chat/completions 地址。浏览器直接请求所填地址，需要目标接口支持跨域（CORS）调用。</p>
+            <div class="settings-field"><label for="providerModel">模型 ID</label><input type="text" id="providerModel" autocomplete="off" spellcheck="false"></div>
+            <div class="settings-field"><label for="providerKey">API Key（仅保存在本机浏览器）</label><input type="password" id="providerKey" autocomplete="off" spellcheck="false"></div>
+            <p class="ai-key-hint">当前为自定义接口，费用以服务商账单为准。</p>
+          </div>
+          <div class="ai-row">
+            <button class="ai-btn ghost" id="saveProviderBtn" type="button">保存接口</button>
+            <button class="ai-btn ghost" id="testProviderBtn" type="button">测试连接</button>
+          </div>
+          <p id="providerFeedback" class="ai-key-hint" role="status"></p>
+        </div>
+
+        <div class="settings-group" id="deepseekKeyFields">
           <div class="settings-group-title">DeepSeek API Key</div>
           <div class="ai-settings-row">
             <div>

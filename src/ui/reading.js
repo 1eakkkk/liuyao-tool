@@ -1,4 +1,5 @@
 import { createReadingSession, prepareSelectedReadingTurn as prepareReadingTurn, appendReadingTurn, serializeReadingSession, readingExport } from '../ai/output/session.js';
+import { activeProvider, COMPATIBLE_BILLING, providerIdentity } from '../ai/provider.js';
 import { callReading } from '../ai/output/client.js';
 import { renderOutputResult } from '../ai/output/view.js';
 import { castStore } from '../app/cast-store.js';
@@ -15,6 +16,7 @@ import {readingAvailability} from '../ai/output/availability.js';
 const KEY = 'liuyao_structured_reading_v1';
 let session = null, pending = null, busy = false, epoch = 0;
 let renderedSession = null;
+const readingProviders = new WeakMap();
 let availabilityNotice = null;
 const el = id => document.getElementById(id);
 export const readingSelected = () => el('readingMode')?.value === 'structured';
@@ -60,7 +62,11 @@ function render() {
     }
     if (t.usage) {
       const usage = document.createElement('p'); usage.className = 'reading-note';
-      usage.textContent = t.usage.total == null ? '用量未收全，费用未知；以 DeepSeek 账单为准。' : `解读调用 ${t.usage.total} tokens · 约 ¥${t.usage.cost.toFixed(4)} · 以 DeepSeek 账单为准${t.context.input.background_search?' · 背景查询费用另计':''}`;
+      if (t.usage.provider === 'compatible') {
+        usage.textContent = `${t.usage.total === null ? '未返回用量' : `解读调用 ${t.usage.total} tokens`} · ${COMPATIBLE_BILLING}。`;
+      } else {
+        usage.textContent = t.usage.total == null ? '用量未收全，费用未知；以 DeepSeek 账单为准。' : `解读调用 ${t.usage.total} tokens · 约 ¥${t.usage.cost.toFixed(4)} · 以 DeepSeek 账单为准${t.context.input.background_search?' · 背景查询费用另计':''}`;
+      }
       (result.querySelector('.reading-analysis') || block).append(usage);
     }
     turnsRoot.append(block);
@@ -140,13 +146,17 @@ async function exclusive(work) {
 }
 async function request(prepared) {
   const activeSession = session, requestEpoch = epoch;
+  const provider = activeProvider(), identity = providerIdentity(provider);
+  const previous = readingProviders.get(session);
+  if (previous && previous !== identity) throw Error('接口或模型已切换，请先重新开始解读，再继续追问。');
   const controller = new AbortController(); state.activeAbortController = controller;
   const timer = setTimeout(() => controller.abort('reading_timeout'), 180000);
   el('stopGenBtn').disabled = false; el('stopGenBtn').style.display = 'inline-flex';
   status('正在生成结构化解读，完成后展示结论与依据…');
   try {
-    const result = await callReading(prepared, controller.signal);
+    const result = await callReading(prepared, controller.signal, { provider });
     if (epoch !== requestEpoch || session !== activeSession) return;
+    readingProviders.set(session, identity);
     const turn = appendReadingTurn(session, prepared, result.raw, result.completed, 'api', result.usage,{completion:result.completion});
     pending = null; render();
     status(turn.result.status === 'validated' ? '解读已完成，格式与引用已核对。' : turn.result.readable_answer?'正文已显示；附带格式或引用尚未完整核对。':'回复未完成或未通过格式与引用核对，已保留原文；未自动重试。', turn.result.status === 'validated');
@@ -180,10 +190,12 @@ export function initializeReading() {
   });
   const syncSettings = () => {
     const structured = readingSelected();
-    for (const id of ['roleSelect','customRoleInput','effortSelect']) el(id).disabled = structured;
+    const hideEffort = structured || activeProvider().id !== 'deepseek';
+    for (const id of ['roleSelect','customRoleInput']) el(id).disabled = structured;
+    el('effortSelect').disabled = hideEffort;
     el('roleSelect').closest('.settings-group').hidden = structured;
     el('customRoleWrap').hidden = structured;
-    el('effortSelect').closest('.settings-group').hidden = structured;
+    el('effortSelect').closest('.settings-group').hidden = hideEffort;
     el('styleSelect').closest('.settings-group').querySelector('.settings-group-title').textContent = '回复风格';
     el('structuredSettingsNote').hidden = !structured;
   };
@@ -219,5 +231,6 @@ export function initializeReading() {
       el('readingFollow').value = '';
     }));
   }
+  document.addEventListener('ai-provider:change', syncSettings);
   syncSettings();
 }

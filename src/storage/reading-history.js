@@ -32,11 +32,14 @@ export function archiveReading(session, pending) {
     {role:'assistant', text:readingHistoryText(turn), ts}
   ]);
   if (pending) {const sources=backgroundText(pending.context?.input.background_search);turns.push({role:'user', text:pending.question+(sources?'\n\n'+sources:''), ts});}
+  const compatible = session.turns.some(t => t.usage?.provider === 'compatible');
+  const unknownTokens = compatible && session.turns.some(t => t.usage?.provider === 'compatible' && t.usage.total === null);
   const record = {id:session.historyId, ts, type:session.turns.length ? 'structured' : 'prompt', readingMode:'structured',
     ...(session.turns.length?{firstReading:{status:session.turns[0].result.status,contextId:session.turns[0].context.context_id,prompt:session.prompt,outputFormat:session.outputFormat??null,taskPolicyVersion:session.taskPolicyVersion??1,judgmentPolicyVersion:session.judgmentPolicyVersion??0,groundingPolicyVersion:session.groundingPolicyVersion??0}}:{}),
     question:session.canonical.question.text, cast:buildHistoryCastSnapshot(session.canonical), turns,
-    costYuan:session.turns.reduce((n,t)=>n+(t.usage?.cost || 0),0),
-    totalTokens:session.turns.reduce((n,t)=>n+(t.usage?.total || 0),0),
+    ...(compatible ? {provider:'compatible'} : {}),
+    costYuan:compatible ? null : session.turns.reduce((n,t)=>n+(t.usage?.cost || 0),0),
+    totalTokens:unknownTokens ? null : session.turns.reduce((n,t)=>n+(t.usage?.total || 0),0),
     externalOnly:session.turns.every(t=>t.source==='external'),
     styleLabel:{brief:'简洁',deep:'详细',custom:'自定义'}[session.preferences?.style],
     styleCustomText:session.preferences?.style === 'custom' ? session.preferences.custom : ''};
