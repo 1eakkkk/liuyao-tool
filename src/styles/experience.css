@@ -97,6 +97,18 @@ body.experience .cast-question label span {color:var(--ui-muted);font-size:12px;
 :root body.experience .calendar-settings label {margin-block:10px 6px;}
 :root body.experience .coin-log:empty {display:none;}
 :root body.experience .cast-result {min-width:0;}
+:root body.experience .physics-inline {width:100%;max-height:none;margin:0 0 18px;overflow:visible;box-shadow:0 16px 42px #172c3a12;}
+:root body.experience .physics-inline .physics-body {grid-template-columns:minmax(0,1fr) 228px;}
+:root body.experience .physics-inline .physics-scene {max-height:300px;}
+:root body.experience .physics-results .is-pending .physics-line-glyph {justify-content:center;gap:5px;height:8px;opacity:.8;}
+:root body.experience .physics-results .is-pending .physics-line-glyph i {display:none;}
+:root body.experience .physics-results .is-pending .physics-line-glyph::before,
+:root body.experience .physics-results .is-pending .physics-line-glyph::after {content:'';width:4px;height:4px;flex:0 0 4px;border-radius:50%;background:var(--ui-muted);}
+:root body.experience .physics-results .is-current.is-pending .physics-line-glyph::before,
+:root body.experience .physics-results .is-current.is-pending .physics-line-glyph::after {background:var(--ui-accent);}
+@media(max-width:640px) {
+  :root body.experience .physics-inline .physics-body {grid-template-columns:1fr;}
+}
 :root body.experience .plate {margin:0;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible;}
 
 :root body.experience .cast-summary {padding:24px 0 0;border:0;border-radius:0;background:transparent;scroll-margin-top:105px;}
@@ -476,4 +488,13 @@ body.experience .casting-help .desc {font-size:14px;line-height:1.85;}
   @keyframes question-arrive {from {opacity:0;transform:translateY(5px);} to {opacity:1;transform:none;}}
   @keyframes coins-arrive {from {transform:translateY(-8px) rotate(-4deg);} to {transform:none;}}
   @keyframes line-settle {from {opacity:.45;transform:scaleX(.65);} to {opacity:1;transform:none;}}
+}
+
+:root body.experience .reading-lead {font-size:1.08em;font-weight:550;}
+:root body.experience .compose-actions:has(.stop:not([style*="none"])) :is(#interpretBtn,#promptBtn) {display:none;}
+:root body.experience #currentCastStatus {position:sticky;top:72px;z-index:5;background:var(--ui-bg);}
+@media(max-width:740px) {
+  :root body.experience #currentCastStatus {top:calc(58px + env(safe-area-inset-top));}
+  :root body.experience.keyboard-open .app-header .tabs {visibility:hidden;}
+  :root body.experience #questionInput {scroll-margin-bottom:88px;}
 }

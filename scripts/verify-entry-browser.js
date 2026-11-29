@@ -29,7 +29,7 @@ try {for(const engine of browserEngines()) {
   assert(await page.locator('#apiKeyInput').evaluate(n=>n===document.activeElement));
   assert.equal(await page.locator('#plateWrap table').count(),0);
   await page.locator('#closeSettingsBtn').click();
-  assert(await page.locator('#interpretBtn').evaluate(n=>n===document.activeElement));
+  await page.waitForFunction(()=>document.activeElement?.id==='interpretBtn');
   await page.locator('#questionInput').fill('临时问题');await page.locator('#promptBtn').click();
   assert((await page.locator('#toastWrap').textContent()).includes('选择解读方式'));
   await page.locator('#readingMode').selectOption('structured');await page.reload();
@@ -95,7 +95,7 @@ try {for(const engine of browserEngines()) {
   if(width<=740)assert(await page.locator('.learning-menu > summary').evaluate(n=>n===document.activeElement));
   await page.locator('#openJournalBtn').click();assert(await page.locator('#journalDialog').evaluate(n=>n.matches(':modal')));
   await page.locator('#closeJournalBtn').click();await page.locator('#journalDialog').waitFor({state:'hidden'});
-  assert(await page.locator('#openJournalBtn').evaluate(n=>n===document.activeElement));
+  await page.waitForFunction(()=>document.activeElement?.id==='openJournalBtn');
   await page.waitForTimeout(3200);
   await page.screenshot({path:`test-results/entry/${engine}-${width}.png`,animations:'disabled'});
   assert.deepEqual(errors,[]);report.push({engine,width,reset:'reload-back-short-visit-and-30-minute-return',emptyRecast:'no-confirmation',navigation:'two-primary-and-learning-menu',journal:'modal-and-focus-return',errors});

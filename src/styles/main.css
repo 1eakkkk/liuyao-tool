@@ -84,7 +84,7 @@ html{overflow-anchor:none;}
   box-shadow:0 4px 16px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.03);
 }
 *{box-sizing:border-box;}
-html{overflow-x:hidden;}
+html{overflow-x:clip;}
 /* 关掉手机浏览器"双击某处自动放大"这个手势——不是靠viewport的user-scalable=no
    （那样会连累双指缩放，对视力不好的用户不友好，之前特意保留了），而是用
    touch-action:manipulation：它只取消双击/双指快速点击触发的缩放和一些延迟，
@@ -92,7 +92,7 @@ html{overflow-x:hidden;}
 html,body{touch-action:manipulation;}
 body{
   margin:0;
-  overflow-x:hidden;
+  overflow-x:clip;
   background:
     /* 极细的纸纹颗粒（feTurbulence生成，透明度烘焙在SVG自身的alpha通道里，
        约0.05），叠在原来的墨色径向渐变最上层——之前配色变量特意分了paper/ink

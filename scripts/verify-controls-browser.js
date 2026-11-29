@@ -52,6 +52,9 @@ try {
       }
       await page.setViewportSize({width:390,height:844});
       await page.locator('[data-tab=caster]').tap();await page.locator('[data-mode=system]').tap();await page.locator('#castBtn').tap();assert(await page.locator('#confirmOverlay').isHidden());
+      await page.locator('.physics-inline').waitFor({state:'visible'});
+      assert.equal(await page.locator('.physics-dialog:modal').count(),0,'Physical casting stays inline');
+      await page.locator('.physics-results .is-done').first().waitFor({timeout:90000});
       assert.equal(await page.locator('.physics-throw').evaluate(n=>getComputedStyle(n).userSelect),'none');
       assert(!(await page.locator('.physics-dialog').textContent()).includes('拖动'));
       const close=await page.locator('.physics-close').boundingBox(), icon=await page.locator('.physics-close svg').boundingBox();
@@ -61,6 +64,7 @@ try {
       for (const viewport of [{width:320,height:568}, {width:844,height:390}]) {
         await page.setViewportSize(viewport);
         for (const selector of ['.physics-close', '.physics-throw']) {
+          await page.locator(selector).scrollIntoViewIfNeeded();
           assert(await page.locator(selector).evaluate(button => {
             const box = button.getBoundingClientRect();
             return box.top >= 0 && box.bottom <= innerHeight + 1 &&
@@ -70,8 +74,6 @@ try {
       }
       await page.setViewportSize({width:390,height:844});
       await page.emulateMedia({reducedMotion:'reduce'});
-      await page.locator('.physics-throw').tap();
-      await page.locator('.physics-results .is-done').first().waitFor({timeout:90000});
       assert.equal(await page.locator('.physics-results .is-done').count(),1);
       await page.locator('.physics-close').tap();
       await page.emulateMedia({reducedMotion:'reduce'});await page.locator('[data-tab=ai]').tap();

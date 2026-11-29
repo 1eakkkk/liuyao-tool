@@ -192,8 +192,13 @@ document.getElementById('dayLookupTime').addEventListener('change',()=>{
 });
 
 
-castBtn.addEventListener('click', async ()=>{
-  if(!(await guardBeforeCast())) return;
+castBtn.addEventListener('click', async (event)=>{
+  if(castBtn.disabled) return;
+  castBtn.disabled=true;
+  if(!(await guardBeforeCast())) { castBtn.disabled=false; return; }
+  document.querySelector('.physics-inline .physics-close')?.click();
+  const modeButtons=castModeToggle.querySelectorAll('.mode-btn');
+  modeButtons.forEach(button=>{button.disabled=true;});
   // 物理投掷完成六爻后才调用 renderPlate；期间锁定其他起卦和解读入口。
   // 这期间 castStore.legacy/lastCastQuestion 还停在"上一卦"。这段时间如果去点"AI解读"
   // /"输出提示词"，读到的就是即将被替换掉的旧卦；如果去点"线下摇卦·生成排盘"，动画结束时
@@ -208,10 +213,12 @@ castBtn.addEventListener('click', async ()=>{
   followUpBtn.disabled = true;
   clearResultBtn.disabled = true;
   try{
-    await performCast({ clearQuestionOnCommit: !!castStore.legacy });
+    await performCast({ clearQuestionOnCommit: !!castStore.legacy }, event);
   }catch(e){
     showToast(e.message, 'error');
   }finally{
+    castBtn.disabled=false;
+    modeButtons.forEach(button=>{button.disabled=false;});
     manualCastBtn.disabled = false;
     interpretBtn.disabled = false;
     promptBtn.disabled = false;
@@ -224,6 +231,7 @@ buildManualLinesUI();
 castModeToggle.addEventListener('click', (e)=>{
   const btn = e.target.closest('.mode-btn');
   if(!btn) return;
+  if(btn.dataset.mode==='manual') document.querySelector('.physics-inline .physics-close')?.click();
   state.castMode = btn.dataset.mode;
   for(const mode of castModeToggle.querySelectorAll('.mode-btn')) {
     mode.classList.toggle('active', mode === btn);

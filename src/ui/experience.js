@@ -19,6 +19,12 @@ export function initializeExperience() {
   });
   question.addEventListener('input',()=>{castingQuestion.value=question.value;});
 
+  const viewport=window.visualViewport;
+  viewport?.addEventListener('resize',()=>{
+    const keyboardOpen=viewport.scale===1 && window.innerHeight-viewport.height>150;
+    document.body.classList.toggle('keyboard-open',keyboardOpen);
+  });
+
   const dialog=document.getElementById('journalDialog');
   const panel=document.getElementById('historyPanel');
   const toggle=document.getElementById('toggleHistoryBtn');

@@ -109,11 +109,21 @@ export function evidenceText(entry) {
 export function renderOutputResult(container, result, context, { collapseFallback = false } = {}) {
   const doc = container.ownerDocument;
   const node = (tag, text) => { const el = doc.createElement(tag); if (text !== undefined) el.textContent = text; return el; };
+  const conclusionText = text => {
+    const paragraph = node('p');
+    paragraph.className = 'reading-conclusion';
+    const firstBreak = /\r?\n[^\S\r\n]*\r?\n/.exec(text);
+    const end = firstBreak?.index ?? text.length;
+    const lead = node('span', text.slice(0, end));
+    lead.className = 'reading-lead';
+    paragraph.append(lead, text.slice(end));
+    return paragraph;
+  };
   const fragment = doc.createDocumentFragment();
   if(context.input.background_search){const background=node('details');background.className='background-result';background.append(node('summary','查看本轮公开背景与来源'));const body=node('div');renderBackgroundSources(body,context.input.background_search);background.append(body);fragment.append(background);}
   if (result.status !== 'validated') {
     if(result.readable_answer){
-      const prose=node('p',result.readable_answer);prose.className='reading-conclusion';
+      const prose=conclusionText(result.readable_answer);
       fragment.append(node('h2','AI 解读正文'),prose,node('p','正文已显示；附带格式或引用尚未完整核对。'));
       const check=node('details');check.append(node('summary','查看格式与引用提示'),node('p',outputIssueText(result)));fragment.append(check);
     }else{
@@ -133,7 +143,7 @@ export function renderOutputResult(container, result, context, { collapseFallbac
       const original=node('details');original.className='reading-original';original.append(node('summary','查看此前收到的 AI 回复'),node('pre',answer.answer),node('p',answer.uncertainties.join('\n')));fragment.append(original);
       container.replaceChildren(fragment);return;
     }
-    const conclusion = node('p', answer.answer); conclusion.className = 'reading-conclusion';
+    const conclusion = conclusionText(answer.answer);
     fragment.append(node('h2', capability.kind==='observation_only'?'条件性观察':capability.kind==='conditions_unconfirmed'?'条件性观察（现实条件待确认）':'解读结论'), conclusion);
     fragment.append(node('p', capability.kind==='observation_only'?'观察范围：仅提供条件性解释，不判断事情成败。':capability.kind==='conditions_unconfirmed'?'观察范围：仅提供条件性解释，不判断事情成败；实际作用前提仍待核实。':`判断倾向：${direction[answer.direction]} · 属于 AI 推论`));
     if(capability.kind==='conditions_unconfirmed'&&capability.items?.length){

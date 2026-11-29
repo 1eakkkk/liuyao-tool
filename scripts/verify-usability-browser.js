@@ -56,16 +56,17 @@ try {
       await page.locator('#confirmCancelBtn').click();
       assert.equal(await page.locator('#questionInput').inputValue(),canonical.question.text);
       await page.locator('#castBtn').click(); await page.locator('#confirmOkBtn').click();
+      await page.locator('.physics-inline').waitFor({state:'visible'});
       await page.locator('.physics-close').click();
       assert.equal(await page.locator('#questionInput').inputValue(),canonical.question.text,'Cancelling physical casting preserves the question');
       await page.locator('#castBtn').click(); await page.locator('#confirmOkBtn').click();
       // Real CANNON world and real animation frames, without stubbing the result.
       const started=Date.now();
-      await page.locator('.physics-throw').click();
-      await page.locator('.physics-dialog.is-complete').waitFor({timeout:240000});
+      await page.locator('.physics-inline.is-complete').waitFor({timeout:240000});
       const castMs=Date.now()-started;
       await page.locator('.physics-throw').click();
       assert.equal(await page.locator('#questionInput').inputValue(),'','Successful new cast clears old question');
+      assert(await page.locator('#ai').isVisible(),'Completed cast CTA opens AI interpretation');
       assert.equal(await page.evaluate(()=>localStorage.getItem('liuyao_structured_reading_v1')),null);
       await page.locator('[data-tab="ai"]').click();
       await page.locator('#questionInput').fill('请给两项建议，关于学习计划，不预测。');

@@ -10,6 +10,7 @@ const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
 
 function switchTab(tabName, { animate = true } = {}){
   const previous = document.querySelector('.panel.active');
+  if(previous?.id==='caster' && tabName!=='caster') previous.querySelector('.physics-inline .physics-close')?.click();
   tabButtons.forEach(b=>{
     const active = b.dataset.tab === tabName;
     b.classList.toggle('active', active);

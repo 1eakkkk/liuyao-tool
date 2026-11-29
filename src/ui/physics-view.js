@@ -59,14 +59,14 @@ function physicsCoinSvg(id){
 }
 
 
-function performCast(options = {}){
+function performCast(options = {}, startEvent = null){
   return new Promise((resolve,reject)=>{
     const labels=['初爻','二爻','三爻','四爻','五爻','上爻'];
     const auto=document.getElementById('castPace').value==='all';
     const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const dialog=document.createElement('dialog');dialog.className='physics-dialog';
+    const dialog=document.createElement('section');dialog.className='physics-dialog physics-inline';
     dialog.setAttribute('aria-labelledby','physics-title');dialog.setAttribute('aria-describedby','physics-description');
-    dialog.innerHTML=`<header class="physics-header"><h3 id="physics-title">三钱起卦</h3><button type="button" class="physics-close" aria-label="关闭摇卦窗口"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+    dialog.innerHTML=`<header class="physics-header"><h3 id="physics-title">三钱起卦</h3><button type="button" class="physics-close" aria-label="收起投掷区"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
     <div class="physics-body"><section class="physics-table"><div class="physics-table-top"><span><i></i> 三钱起卦</span><span>${auto?'连续六爻':'逐爻投掷'}</span></div>
     <svg class="physics-scene" viewBox="0 0 600 400" role="img" aria-label="铜钱物理投掷桌面">
     <defs><radialGradient id="table-glow"><stop stop-color="var(--stage-center)"/><stop offset="1" stop-color="var(--stage-edge)"/></radialGradient><linearGradient id="coin-bronze" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#dbcca3"/><stop offset=".46" stop-color="#b69a64"/><stop offset="1" stop-color="#856c46"/></linearGradient><radialGradient id="coin-shadow"><stop stop-color="#000" stop-opacity=".5"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
@@ -79,16 +79,23 @@ function performCast(options = {}){
     </svg><div class="physics-table-caption"><span class="physics-stage-caption">字面记二 · 背面记三</span></div></section>
     <aside class="physics-record"><div class="physics-record-title"><h4>投掷结果</h4><span class="physics-count">00 <small>/ 06</small></span></div><ol class="physics-results" aria-label="六爻投掷结果">${labels.map((name,i)=>`<li data-line="${i}" class="${i===0?'is-current':''}"><span class="physics-line-number">${name}</span><span class="physics-line-glyph"><i></i><i></i></span><span class="physics-line-name">${i===0?'待投':'—'}</span></li>`).reverse().join('')}</ol></aside></div>
     <footer class="physics-footer"><div class="physics-guidance"><strong class="physics-status" role="status" aria-live="polite">${auto?'点击一次，完成六爻':'点击投掷初爻'}</strong><p id="physics-description">字面记二 · 背面记三</p></div><button type="button" class="physics-throw"><span>${auto?'开始连续投掷':'投掷初爻'}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button></footer>`;
-    document.body.appendChild(dialog);
-    const scene=dialog.querySelector('.physics-scene'),status=dialog.querySelector('.physics-status'),launch=dialog.querySelector('.physics-throw');
+    document.querySelector('.question-composer').before(dialog);
+    const status=dialog.querySelector('.physics-status'),launch=dialog.querySelector('.physics-throw');
     const count=dialog.querySelector('.physics-count'),caption=dialog.querySelector('.physics-stage-caption');
     const coinNodes=[...dialog.querySelectorAll('.physics-coin')],shadows=[...dialog.querySelectorAll('[data-shadow]')];
-    const previousFocus=document.activeElement,previousOverflow=document.body.style.overflow;
+    const previousFocus=document.activeElement;
     let lines=[],sim=null,frame=0,nextTimer=0,running=false,closed=false,complete=false,previousTime=0,accumulator=0;
     let input={vx:0,vy:0,distance:0,duration:0},retries=0;
-    function cleanup(){if(closed)return;closed=true;cancelAnimationFrame(frame);clearTimeout(nextTimer);dialog.close();dialog.remove();document.body.style.overflow=previousOverflow;previousFocus?.focus({preventScroll:true});}
+    function cleanup(){if(closed)return;closed=true;cancelAnimationFrame(frame);clearTimeout(nextTimer);window.removeEventListener('pagehide',cancel);document.removeEventListener('keydown',onKeyDown);dialog.remove();previousFocus?.focus({preventScroll:true});}
     function cancel(){cleanup();if(!complete)reject(new Error('已取消本卦，未扣除摇卦次数'));}
-    dialog.addEventListener('cancel',e=>{e.preventDefault();cancel();});dialog.querySelector('.physics-close').onclick=cancel;
+    function onKeyDown(event){
+      if(event.key==='Escape' && !event.defaultPrevented && !document.querySelector('dialog[open], .select-menu')){
+        event.preventDefault();
+        cancel();
+      }
+    }
+    window.addEventListener('pagehide',cancel,{once:true});document.addEventListener('keydown',onKeyDown);
+    dialog.querySelector('.physics-close').onclick=cancel;
     function project(p){return {x:300+p.x*53+p.y*13,y:220+p.y*31-p.z*49};}
     function draw(){
       coinNodes.forEach((node,i)=>{
@@ -110,7 +117,7 @@ function performCast(options = {}){
       row.className='is-done'+(line.moving?' is-moving':'')+(line.yang?' is-yang':'');
       row.querySelector('.physics-line-name').textContent={6:'老阴',7:'少阳',8:'少阴',9:'老阳'}[line.sum];
       row.title=line.coins.join(' · ')+`，合计 ${line.sum}`;
-      if(lines.length<6){const next=dialog.querySelector(`[data-line="${lines.length}"]`);next.classList.add('is-current');next.querySelector('.physics-line-name').textContent='待投';}
+      if(lines.length<6){const next=dialog.querySelector(`[data-line="${lines.length}"]`);next.classList.add('is-current','is-pending');next.querySelector('.physics-line-name').textContent='待投';}
       count.innerHTML=`${String(lines.length).padStart(2,'0')} <small>/ 06</small>`;
     }
     launch.oncontextmenu=e=>e.preventDefault();
@@ -138,10 +145,11 @@ function performCast(options = {}){
           if(result?.line){
             lines.push(result.line);retries=0;running=false;record(result.line);dialog.classList.remove('is-rolling');draw();
             if(lines.length===6){
-              const data=commitPhysicsCast(lines,options);complete=true;status.textContent='六爻已成，卦象已定';caption.textContent='一念有始，六爻有应';dialog.querySelector('#physics-description').textContent='查看本卦的纳甲、世应与动爻。';launch.disabled=false;launch.querySelector('span').textContent='查看排盘';dialog.classList.add('is-complete');launch.focus({preventScroll:true});resolve(data);return;
+              const data=commitPhysicsCast(lines,options);complete=true;status.textContent=data.guaName;caption.textContent='一念有始，六爻有应';dialog.querySelector('#physics-description').textContent='卦象已落定，可以继续查看解读。';launch.disabled=false;launch.querySelector('span').textContent='解读这一卦';dialog.classList.add('is-complete');launch.focus({preventScroll:true});resolve(data);return;
             }
             status.textContent=`${labels[lines.length-1]}已成 · ${auto?'即将投掷':'下一爻为'}${labels[lines.length]}`;caption.textContent='铜钱已落定';launch.disabled=false;launch.querySelector('span').textContent='投掷'+labels[lines.length];
             if(auto){launch.disabled=true;nextTimer=setTimeout(begin,550);return;}
+            launch.focus({preventScroll:true});
           }else if(result?.retry)retry();
         }
         if (running) {
@@ -150,8 +158,12 @@ function performCast(options = {}){
         }
       }catch(e){cleanup();reject(e);}
     }
-    launch.onclick=(event)=>{if(complete){cleanup();return;}retries=0;input={...castInputFromEvent(event),phase:(event.timeStamp/1000)%(Math.PI*2)};begin();};
-    document.body.style.overflow='hidden';dialog.showModal();draw();launch.focus({preventScroll:true});
+    launch.onclick=(event)=>{if(complete){document.getElementById('gotoAiTabBtn')?.click();return;}retries=0;input={...castInputFromEvent(event),phase:(event.timeStamp/1000)%(Math.PI*2)};begin();};
+    dialog.querySelectorAll('.physics-results li').forEach(row=>row.classList.add('is-pending'));
+    draw();
+    dialog.scrollIntoView({block:'start',behavior:'instant'});
+    dialog.querySelector('.physics-close').focus({preventScroll:true});
+    retries=0;input={...castInputFromEvent(startEvent),phase:((startEvent?.timeStamp||performance.now())/1000)%(Math.PI*2)};begin();
   });
 }
 
