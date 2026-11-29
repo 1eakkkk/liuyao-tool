@@ -1,7 +1,7 @@
 import { castStore } from '../app/cast-store.js';
 import {upgradeOverviewText} from '../core/overview.js';
 import { renderFactCheckPanel } from './fact-check-view.js';
-import { resolveCastCalendar } from './calendar-input.js';
+import { resolveCastCalendar, sharedCastCalendar } from './calendar-input.js';
 import { resetConversation } from '../app/conversation.js';
 import { buildGuaDiagramHtml, structLineToDiagram, PLATE_LEGEND_HTML, buildPlateCardsHtml } from './plate-markup.js';
 import { hidePromptExportBoxes } from './ai-view.js';
@@ -12,6 +12,7 @@ import { castsRemainingInWindow } from '../storage/cast-log.js';
 import { state } from '../app/state.js';
 import { buildCanonicalCast, toLegacyCast, toPlateLineData, normalizeLegacyCast } from '../core/normalize.js';
 import { buildDateDisplayText } from '../core/ganzhi.js';
+import { rememberPlateTime } from './plate-share.js';
 
 
 // 常驻显示"10分钟窗口内还能摇几次"，不用等点击被拦下才知道有这个限制。
@@ -28,8 +29,10 @@ function renderCastQuota(){
 }
 
 
-function renderPlate(lines, source='system'){
-  const canonical = buildCanonicalCast({ lines, source, calendar: resolveCastCalendar(), daySelectionMode: state.daySelectionMode,
+function renderPlate(lines, source='system', sharedTime = null){
+  const calendar = sharedTime ? sharedCastCalendar(sharedTime) : resolveCastCalendar();
+  const daySelectionMode = sharedTime ? 'auto' : state.daySelectionMode;
+  const canonical = buildCanonicalCast({ lines, source, calendar, daySelectionMode,
     question: document.getElementById('questionInput')?.value.trim() || '', createdAt: Date.now() });
   const cast = toLegacyCast(canonical), lineData = toPlateLineData(canonical);
   const {lines:structuredLines,guaName,bianGuaName,palaceText,lowerUpperText,dateText,fourPillarsText,kongText,overallTrendText} = cast;
@@ -104,6 +107,9 @@ function renderPlate(lines, source='system'){
   // 应期换算只关心日历上的哪一天，跟起卦具体几点几分无关；overallTrendText是这次新增的
   // "证据速览"摘要，见上方注释，不判定吉凶，只给月令旺衰/回头生克/世应生克的收敛度参考）
   castStore.canonical = canonical;
+  if (sharedTime || (daySelectionMode !== 'manual' && canonical.calendar.hour_ganzhi !== '未指定')) {
+    rememberPlateTime(canonical, sharedTime ?? { timestamp: calendar.now.getTime(), offset: -calendar.now.getTimezoneOffset() });
+  }
   renderFactCheckPanel(document.getElementById('factCheckPanel'), castStore.canonical);
   if(window.updateCurrentCastStatus) window.updateCurrentCastStatus();
   // 同步记一下这次摇卦时输入框里的问题文字和摇卦时间，
@@ -206,7 +212,7 @@ function renderPlateFromCastData(castData, question, castTime){
     <p class="reading-note">当前解读使用的排盘</p>`;
   replayFadeIn(plateWrap);
 
-  castStore.canonical = normalizeLegacyCast(castData, { question, createdAt: castTime || Date.now(), castId: priorCanonical?.meta.cast_id });
+  castStore.canonical = priorCanonical ?? normalizeLegacyCast(castData, { question, createdAt: castTime || Date.now() });
   renderFactCheckPanel(document.getElementById('factCheckPanel'), castStore.canonical);
   castStore.question = question || '';
   castStore.time = castTime || Date.now();

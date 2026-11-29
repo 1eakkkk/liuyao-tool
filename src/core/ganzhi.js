@@ -151,14 +151,14 @@ function lunarDayCn(d){
   return '廿'+digit[d-20];
 }
 
-function getLunarDateText(date){
+function getLunarDateText(date, timeZone){
   try{
     // 用 formatToParts 而不是拼好的字符串，是因为要拿到 relatedYear（这个农历年"挂"在
     // 哪个公历年上）和月份原始代码（比如"Mo7"、闰月是"Mo11bis"），自己拼中文，
     // 不依赖某个语言环境刚好把格式拼成我们想要的样子。
     // era:'short' 这个选项必须带上——不带的话月份只会给"7"这种纯数字，看不出是不是闰月；
     // 带上之后才会给"Mo7"/闰月"Mo11bis"这种带闰月标记的代码，下面靠这个代码判断是否闰月。
-    const parts = new Intl.DateTimeFormat('en-u-ca-chinese', {year:'numeric', month:'numeric', day:'numeric', era:'short'}).formatToParts(date);
+    const parts = new Intl.DateTimeFormat('en-u-ca-chinese', {year:'numeric', month:'numeric', day:'numeric', era:'short', timeZone}).formatToParts(date);
     const monthRaw = parts.find(p=>p.type==='month')?.value || '';
     const dayRaw = parts.find(p=>p.type==='day')?.value || '';
     const relatedYearRaw = parts.find(p=>p.type==='relatedYear')?.value || parts.find(p=>p.type==='year')?.value || '';
@@ -181,9 +181,9 @@ function getLunarDateText(date){
 }
 
 // 拼出"公历：X年X月X日　农历：干支年X月X日"这一整行，起卦当下排盘区、历史记录回看两处共用。
-function buildDateDisplayText(date){
+function buildDateDisplayText(date, { lunarDate = date, timeZone } = {}){
   const solarText = `公历：${formatGregorianText(date)}`;
-  const lunarText = getLunarDateText(date);
+  const lunarText = getLunarDateText(lunarDate, timeZone);
   return lunarText ? `${solarText}　${lunarText}` : solarText;
 }
 

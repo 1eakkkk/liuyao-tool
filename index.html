@@ -237,6 +237,13 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
           <div class="cast-next" id="castNext" hidden>
             <span>卦已成，带着这一卦继续。</span>
             <button class="cast-btn" id="gotoAiTabBtn" type="button">解读这一卦<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+            <div class="plate-copy-actions">
+              <button class="ai-btn ghost" id="copyPlateTextBtn" type="button">复制文本排盘</button>
+              <button class="ai-btn ghost" id="copyPlateShareBtn" type="button" aria-describedby="plateShareLimit">复制分享链接</button>
+            </div>
+            <p id="plateSharedNotice" class="reading-note plate-share-note" hidden>已加载分享卦盘（仅展示盘面与起卦时间）</p>
+            <p id="plateShareLimit" class="reading-note plate-share-note" hidden>未指定完整起卦时间的卦盘仅支持复制文本。</p>
+            <textarea id="plateCopyFallback" rows="3" readonly hidden aria-label="请手动复制"></textarea>
           </div>
         </div>
         <div class="plate" id="plateWrap" tabindex="-1">

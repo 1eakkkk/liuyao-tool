@@ -5,6 +5,83 @@ import assert from 'node:assert/strict';
 const target=process.argv[2],server=target?null:await preview({preview:{port:4358,strictPort:true}});
 fs.mkdirSync('test-results/entry',{recursive:true});
 const report=[];
+
+async function verifySharedPlate(browser, base) {
+  const sender = await browser.newPage({ viewport: { width: 320, height: 740 }, timezoneId: 'Asia/Shanghai' });
+  const receiver = await browser.newPage({ viewport: { width: 320, height: 740 }, timezoneId: 'America/Los_Angeles' });
+  try {
+    await sender.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async text => { window.lastCopied = text; } },
+    }));
+    await sender.goto(base);
+    await sender.locator('#castQuestionInput').fill('private question for share test');
+    await sender.locator('[data-mode=manual]').click();
+    await sender.locator('.calendar-settings summary').click();
+    await sender.locator('#dayLookupDate').fill('2026-10-01');
+    await sender.locator('#dayLookupTime').fill('00:17');
+    for (const [index, code] of [8, 9, 7, 9, 9, 8].entries()) {
+      await sender.locator(`#manualLine${index}`).selectOption(String(code));
+    }
+    await sender.locator('#manualCastBtn').click();
+    await sender.locator('#copyPlateTextBtn').click();
+    assert((await sender.evaluate(() => window.lastCopied)).includes('00:17 UTC+08:00'));
+    await sender.locator('#copyPlateShareBtn').click();
+    const link = new URL(await sender.evaluate(() => window.lastCopied));
+    assert.equal(link.origin, 'https://liuyao.1eak.me');
+    assert.deepEqual([...link.searchParams.keys()], ['c', 't']);
+    assert.equal(link.searchParams.get('c'), '897998');
+    assert(!link.href.includes('private'));
+    const originalPlate = await sender.locator('#plateWrap').textContent();
+    let aiRequests = 0;
+    receiver.on('request', req => {
+      if (req.url().startsWith('https://api.deepseek.com/')) aiRequests++;
+    });
+    await receiver.route('https://api.deepseek.com/**', route => route.abort());
+    await receiver.addInitScript(() => {
+      localStorage.setItem('liuyao_cast_log', '[1000,2000,3000]');
+      Date.now = () => 4000;
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: async () => { throw Error('Clipboard denied'); } },
+      });
+    });
+    await receiver.goto(new URL(link.search, base).href, { waitUntil: 'load' });
+    assert(await receiver.locator('#caster').isVisible());
+    assert(await receiver.locator('#plateSharedNotice').isVisible());
+    assert.equal(await receiver.locator('#plateWrap').textContent(), originalPlate);
+    assert.equal(await receiver.locator('#castQuestionInput').inputValue(), '');
+    assert((await receiver.locator('#castQuotaHint').textContent()).includes('已起 3 卦'));
+    assert(await receiver.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await receiver.locator('#copyPlateShareBtn').click();
+    await receiver.locator('#plateCopyFallback').waitFor();
+    assert.equal(await receiver.locator('#plateCopyFallback').inputValue(), link.href);
+    await receiver.locator('#gotoAiTabBtn').click();
+    await receiver.locator('#questionInput').fill('只观察卦盘');
+    await receiver.locator('#readingMode').selectOption('structured');
+    await receiver.locator('#promptBtn').click();
+    await receiver.locator('#readingPrompt').waitFor();
+    assert.equal(await receiver.evaluate(() => localStorage.getItem('liuyao_cast_log')), '[1000,2000,3000]');
+    assert.equal(aiRequests, 0);
+    await receiver.reload({ waitUntil: 'load' });
+    assert(await receiver.locator('#plateSharedNotice').isVisible());
+    assert.equal(await receiver.locator('#questionInput').inputValue(), '');
+    await receiver.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Date.now = () => 4000 + 30 * 60 * 1000;
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    assert(await receiver.locator('#castSummary').isHidden());
+    assert.equal(await receiver.evaluate(() => localStorage.getItem('liuyao_cast_log')), '[1000,2000,3000]');
+    await receiver.goto(new URL('?c=897990&t=invalid', base).href);
+    assert(await receiver.locator('#castSummary').isHidden());
+    assert.equal(await receiver.locator('#plateWrap table').count(), 0);
+  } finally {
+    await sender.close();
+    await receiver.close();
+  }
+}
+
 try {for(const engine of browserEngines()) {
  const browser=await launchBrowser(engine,target);
  try {for(const width of [320,390,1280]) {
@@ -100,6 +177,9 @@ try {for(const engine of browserEngines()) {
   await page.screenshot({path:`test-results/entry/${engine}-${width}.png`,animations:'disabled'});
   assert.deepEqual(errors,[]);report.push({engine,width,reset:'reload-back-short-visit-and-30-minute-return',emptyRecast:'no-confirmation',navigation:'two-primary-and-learning-menu',journal:'modal-and-focus-return',errors});
   await page.close();
- }}finally{await browser.close();}
+ }
+ await verifySharedPlate(browser, target || server.resolvedUrls.local[0]);
+ console.log(`${engine}: text copy, share across time zones, clipboard fallback and full quota passed`);
+ }finally{await browser.close();}
 }}finally{await server?.httpServer.close();}
 fs.writeFileSync(`test-results/entry/${target?'production':'local'}.json`,JSON.stringify(report,null,2));console.log(JSON.stringify(report));

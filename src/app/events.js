@@ -7,11 +7,13 @@ import { buildPairedPromptExports, buildStructuredExportPrompt } from '../ai/exp
 import { showAiExportComparison } from '../ui/ai-debug.js';
 import { selectedAiInputMode } from '../ai/structured-input.js';
 import { castStore } from './cast-store.js';
+import { lineFromSum } from '../core/physics.js';
+import { decodePlateShare, initializePlateShare, updatePlateShare } from '../ui/plate-share.js';
 import { cx, cy, R, pos, arcPath, activateWxNode } from '../ui/basics.js';
 import { manualLineTouched, buildManualLinesUI, renderManualPreview, performManualCast } from '../ui/manual-cast.js';
 import { isLifespanQuestion, isSameQuestion, guardBeforeCast } from '../app/question.js';
 import { castInputFromEvent, performBackgroundCast, performCast } from '../ui/physics-view.js';
-import { renderCastQuota, renderPlateFromCastData } from '../ui/casting-view.js';
+import { renderCastQuota, renderPlate, renderPlateFromCastData } from '../ui/casting-view.js';
 import { resetConversation, updateHistorySession } from '../app/conversation.js';
 import { renderStats, renderHistory } from '../ui/history-view.js';
 import { bindFeedback } from '../ui/outcome-feedback.js';
@@ -92,6 +94,7 @@ window.updateCurrentCastStatus = function(){
   const plateReady = !!d?.guaName && !!plateWrap.querySelector('table');
   document.getElementById('castNext').hidden = !plateReady;
   document.getElementById('castSummary').hidden = !plateReady;
+  updatePlateShare(plateReady ? castStore.canonical : null);
   if(d && d.guaName){
     const bianText = d.bianGuaName && d.bianGuaName !== d.guaName ? ` → ${d.bianGuaName}` : '';
     document.getElementById('currentCastSummary').textContent = `当前排盘：${d.guaName}${bianText}`;
@@ -329,7 +332,7 @@ if(gotoAiTabBtn){
 }
 document.getElementById('viewCurrentCastBtn').addEventListener('click', ()=>{
   switchTab('caster');
-  if (!plateWrap.querySelector('table')) renderPlateFromCastData(castStore.legacy, castStore.question, castStore.time);
+  if (!plateWrap.querySelector('table')) renderPlateFromCastData(castStore.canonical, castStore.question, castStore.time);
   const summary = document.getElementById('castSummary');
   summary.focus({preventScroll:true});
   summary.scrollIntoView({block:'start',behavior:'instant'});
@@ -524,8 +527,13 @@ function resetEntryDrafts() {
   const mode=document.getElementById('readingMode'); mode.value=''; mode.dispatchEvent(new Event('change'));
   window.updateCurrentCastStatus();
 }
+initializePlateShare();
 resetEntryDrafts();
-window.addEventListener('pageshow', resetEntryDrafts);
+const sharedPlate = decodePlateShare(location.search);
+if (sharedPlate) renderPlate(sharedPlate.lines.map(lineFromSum), 'shared', sharedPlate.time);
+window.addEventListener('pageshow', event => {
+  if (!sharedPlate || event.persisted) resetEntryDrafts();
+});
 // Brief background visits preserve work; 30 minutes away starts a fresh workspace.
 let hiddenAt = null;
 const RETURN_RESET_MS = 30 * 60 * 1000;
@@ -706,7 +714,7 @@ interpretBtn.addEventListener('click', async (event)=>{
     // 只认领 10 分钟内摇的卦：放太久的空问题旧卦（比如页面开着忘了）不认领，直接重摇新卦。
     const ADOPT_WINDOW_MS = 10 * 60 * 1000;
     if(castStore.legacy && !(castStore.question || '').trim()
-       && (Date.now() - (castStore.time || 0)) <= ADOPT_WINDOW_MS){
+       && (castStore.canonical.meta.source === 'shared' || Date.now() - (castStore.time || 0) <= ADOPT_WINDOW_MS)){
       castStore.question = question;
     }
     // 判断是否要重新起卦：要么根本没摇过卦，要么问题跟上次摇卦时不一样——
@@ -870,7 +878,7 @@ promptBtn.addEventListener('click', async (event)=>{
   try{
     const ADOPT_WINDOW_MS = 10 * 60 * 1000;
     if(castStore.legacy && !(castStore.question || '').trim()
-       && (Date.now() - (castStore.time || 0)) <= ADOPT_WINDOW_MS){
+       && (castStore.canonical.meta.source === 'shared' || Date.now() - (castStore.time || 0) <= ADOPT_WINDOW_MS)){
       castStore.question = question;
     }
     const questionChanged = !!castStore.legacy && !isSameQuestion(question, castStore.question || '');

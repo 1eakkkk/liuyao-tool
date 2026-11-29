@@ -21,4 +21,19 @@ function resolveCastCalendar(){
   return {now,day,ymh,dateText:buildDateDisplayText(now)};
 }
 
+// Use the sender's civil date for day/hour, and the original UTC instant for solar terms.
+export function sharedCastCalendar({ timestamp, offset }) {
+  const civil = new Date(timestamp + offset * 60_000);
+  const now = {
+    getTime: () => timestamp,
+    getFullYear: () => civil.getUTCFullYear(),
+    getMonth: () => civil.getUTCMonth(),
+    getDate: () => civil.getUTCDate(),
+    getHours: () => civil.getUTCHours(),
+  };
+  const day = JIAZI60[getTodayJiaziIndex(now)];
+  return { now, day, ymh: buildYearMonthHourPillars(day.stem, now),
+    dateText: buildDateDisplayText(now, { lunarDate: civil, timeZone: 'UTC' }) };
+}
+
 export { resolveCastCalendar };
