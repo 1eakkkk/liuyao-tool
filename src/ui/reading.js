@@ -1,5 +1,5 @@
 import { createReadingSession, prepareSelectedReadingTurn as prepareReadingTurn, appendReadingTurn, serializeReadingSession, readingExport } from '../ai/output/session.js';
-import { activeProvider, COMPATIBLE_BILLING, providerIdentity } from '../ai/provider.js';
+import { activeProvider, COMPATIBLE_BILLING, providerDisplayName, providerIdentity } from '../ai/provider.js';
 import { callReading } from '../ai/output/client.js';
 import { renderOutputResult } from '../ai/output/view.js';
 import { castStore } from '../app/cast-store.js';
@@ -152,7 +152,7 @@ async function request(prepared) {
   const controller = new AbortController(); state.activeAbortController = controller;
   const timer = setTimeout(() => controller.abort('reading_timeout'), 180000);
   el('stopGenBtn').disabled = false; el('stopGenBtn').style.display = 'inline-flex';
-  status('正在生成结构化解读，完成后展示结论与依据…');
+  status(`正在调用 ${providerDisplayName(provider)} 生成结构化解读…`);
   try {
     const result = await callReading(prepared, controller.signal, { provider });
     if (epoch !== requestEpoch || session !== activeSession) return;

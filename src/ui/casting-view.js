@@ -8,7 +8,7 @@ import { hidePromptExportBoxes } from './ai-view.js';
 import { spiritDotHtml, boldDateHtml, boldPillarsHtml, replayFadeIn } from './helpers.js';
 import { plateWrap } from './dom.js';
 import { pillarsAndKongText } from '../ai/formatter.js';
-import { castsRemainingInWindow } from '../storage/cast-log.js';
+import { castQuota } from '../storage/cast-log.js';
 import { state } from '../app/state.js';
 import { buildCanonicalCast, toLegacyCast, toPlateLineData, normalizeLegacyCast } from '../core/normalize.js';
 import { buildDateDisplayText } from '../core/ganzhi.js';
@@ -18,14 +18,18 @@ import { rememberPlateTime } from './plate-share.js';
 // 常驻显示"10分钟窗口内还能摇几次"，不用等点击被拦下才知道有这个限制。
 // 用 getElementById 现查而不是顶层 const，是因为这个函数在DOM元素定义之前就已经声明，
 // 调用时（页面初始化/每次摇卦后）DOM早就ready了，没有先后顺序问题。
-function renderCastQuota(){
+function castQuotaMessage({ remaining, retryAfterMs }){
+  if (remaining) return `10 分钟内还可起 ${remaining} 卦`;
+  const minutes = Math.ceil(retryAfterMs / 60_000);
+  const wait = minutes === 1 ? '1 分钟内可再起' : `约 ${minutes} 分钟后可再起`;
+  return `10 分钟内已起 3 卦，${wait}`;
+}
+
+function renderCastQuota(quota = castQuota()){
   const el = document.getElementById('castQuotaHint');
   if(!el) return;
-  const remaining = castsRemainingInWindow();
-  el.textContent = remaining > 0
-    ? `10 分钟内还可起 ${remaining} 卦`
-    : `10 分钟内已起 3 卦，请稍后再起`;
-  el.classList.toggle('cast-quota-warn', remaining <= 0);
+  el.textContent = castQuotaMessage(quota);
+  el.classList.toggle('cast-quota-warn', quota.remaining === 0);
 }
 
 
@@ -219,4 +223,4 @@ function renderPlateFromCastData(castData, question, castTime){
   if(window.updateCurrentCastStatus) window.updateCurrentCastStatus();
 }
 
-export { renderCastQuota, renderPlate, renderPlateFromCastData };
+export { castQuotaMessage, renderCastQuota, renderPlate, renderPlateFromCastData };

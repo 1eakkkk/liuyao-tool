@@ -14,13 +14,12 @@ const CAST_COOLDOWN_WINDOW_MS = 10 * 60 * 1000;
 const CAST_COOLDOWN_MAX = 3;
                     // 窗口内最多摇 3 次
 
-function loadCastLog(){
-  try{ const v=JSON.parse(safeGetItem(LS_KEY_CAST_LOG) || '[]'); return Array.isArray(v)?v.filter(t=>Number.isFinite(t)&&t<=Date.now()):[]; }
+function loadCastLog(now = Date.now()){
+  try{ const v=JSON.parse(safeGetItem(LS_KEY_CAST_LOG) || '[]'); return Array.isArray(v)?v.filter(t=>Number.isFinite(t)&&t<=now):[]; }
   catch(e){ return []; }
 }
 
-function pruneCastLog(log){
-  const now = Date.now();
+function pruneCastLog(log, now = Date.now()){
   return log.filter(ts => now - ts < CAST_COOLDOWN_WINDOW_MS);
 }
 
@@ -35,8 +34,12 @@ function logCastEvent(){
   notifyQuota(); // 每次真正占用一次摇卦名额，顺手刷新一下常驻的"还剩几次"提示
 }
 
-function castsRemainingInWindow(){
-  return Math.max(CAST_COOLDOWN_MAX - pruneCastLog(loadCastLog()).length, 0);
+function castQuota(now = Date.now()){
+  const log = pruneCastLog(loadCastLog(now), now);
+  const remaining = Math.max(CAST_COOLDOWN_MAX - log.length, 0);
+  if (remaining) return { remaining, retryAfterMs: 0 };
+  log.sort((a, b) => a - b);
+  return { remaining, retryAfterMs: log[log.length - CAST_COOLDOWN_MAX] + CAST_COOLDOWN_WINDOW_MS - now };
 }
 
-export { LS_KEY_CAST_LOG, CAST_COOLDOWN_WINDOW_MS, CAST_COOLDOWN_MAX, loadCastLog, pruneCastLog, notifyQuota, configureQuotaNotifications, logCastEvent, castsRemainingInWindow };
+export { LS_KEY_CAST_LOG, CAST_COOLDOWN_WINDOW_MS, CAST_COOLDOWN_MAX, loadCastLog, pruneCastLog, notifyQuota, configureQuotaNotifications, logCastEvent, castQuota };

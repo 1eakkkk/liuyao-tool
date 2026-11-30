@@ -10,8 +10,8 @@ import { castStore } from './cast-store.js';
 import { lineFromSum } from '../core/physics.js';
 import { decodePlateShare, initializePlateShare, updatePlateShare } from '../ui/plate-share.js';
 import { cx, cy, R, pos, arcPath, activateWxNode } from '../ui/basics.js';
-import { manualLineTouched, buildManualLinesUI, renderManualPreview, performManualCast } from '../ui/manual-cast.js';
-import { isLifespanQuestion, isSameQuestion, guardBeforeCast } from '../app/question.js';
+import { buildManualLinesUI, resetManualLines, validateManualLines, renderManualPreview, performManualCast } from '../ui/manual-cast.js';
+import { isLifespanQuestion, isSameQuestion, checkCastQuota, guardBeforeCast } from '../app/question.js';
 import { castInputFromEvent, performBackgroundCast, performCast } from '../ui/physics-view.js';
 import { renderCastQuota, renderPlate, renderPlateFromCastData } from '../ui/casting-view.js';
 import { resetConversation, updateHistorySession } from '../app/conversation.js';
@@ -19,7 +19,8 @@ import { renderStats, renderHistory } from '../ui/history-view.js';
 import { bindFeedback } from '../ui/outcome-feedback.js';
 import { tabButtons, switchTab } from '../ui/navigation.js';
 import { renderConversation, withThinkingIndicator, renderLive, hidePromptExportBoxes, showStopBtn, hideStopBtn, showPromptOutput } from '../ui/ai-view.js';
-import { activeProvider, providerReady } from '../ai/provider.js';
+import { activeProvider, providerDisplayName, providerReady } from '../ai/provider.js';
+import { syncSelects } from '../ui/selects.js';
 import { initializeProviderSettings, updateApiKeyStatus, refreshPriceOverridePlaceholders, fillPriceOverrideInputs, lockApiKeyInput, unlockApiKeyInput } from '../ui/settings.js';
 import { showToast, showConfirm, ONBOARD_KEY, updateOnboardFade, openOnboard, closeOnboard } from '../ui/dialogs.js';
 import { bindCharCounter, copyTextToClipboard, replayFadeIn } from '../ui/helpers.js';
@@ -30,7 +31,7 @@ import { resultUsageText } from '../ai/client.js';
 import { buildExportPromptText, buildExportFollowUpPromptText } from '../ai/prompt-builder.js';
 import { annotateShichen, annotateGanzhiDay, stripMarkdown } from '../ai/text.js';
 import { currentRoleLabel, currentRoleCustomSnapshot, currentReplyStyleLabel, currentStyleCustomSnapshot } from '../ai/preferences.js';
-import { LS_KEY_CAST_LOG, configureQuotaNotifications, logCastEvent, castsRemainingInWindow } from '../storage/cast-log.js';
+import { LS_KEY_CAST_LOG, configureQuotaNotifications, logCastEvent } from '../storage/cast-log.js';
 import { LS_KEY_HISTORY, loadHistory, saveHistory, appendHistory, LS_KEY_LIFETIME_STATS, clearLifetimeStats, buildHistoryCastSnapshot } from '../storage/history.js';
 import { loadRoleChoice, saveRoleChoice, loadCustomRole, saveCustomRole, loadModelChoice, saveModelChoice, savePriceOverride, clearPriceOverride, loadApiKey, saveApiKey, clearApiKey, loadStyleChoice, saveStyleChoice, loadCustomStyle, saveCustomStyle, loadEffortChoice, saveEffortChoice } from '../storage/settings.js';
 import { configureStorageNotifications, safeGetItem, safeSetItem } from '../storage/local.js';
@@ -89,6 +90,8 @@ document.querySelectorAll('.settings-group.collapsible').forEach((group, index)=
   bindDisclosure(title, group.querySelector('.settings-group-body'), group, `settings-details-${index}`);
 });
 // Both entry points use the same current cast; navigation never generates another one.
+const workspaceResetNotice = document.getElementById('workspaceResetNotice');
+const currentCastSummary = document.getElementById('currentCastSummary');
 window.updateCurrentCastStatus = function(){
   const box = document.getElementById('currentCastStatus');
   const d = castStore.legacy;
@@ -97,11 +100,13 @@ window.updateCurrentCastStatus = function(){
   document.getElementById('castSummary').hidden = !plateReady;
   updatePlateShare(plateReady ? castStore.canonical : null);
   if(d && d.guaName){
-    const bianText = d.bianGuaName && d.bianGuaName !== d.guaName ? ` → ${d.bianGuaName}` : '';
-    document.getElementById('currentCastSummary').textContent = `当前排盘：${d.guaName}${bianText}`;
+    const bianText = d.bianGuaName && d.bianGuaName !== d.guaName ? ` → 变卦 ${d.bianGuaName}` : '';
+    currentCastSummary.textContent = `本卦 ${d.guaName}${bianText}`;
+    workspaceResetNotice.hidden = true;
     box.style.display = 'flex';
   } else {
     box.style.display = 'none';
+    currentCastSummary.textContent = '';
     document.getElementById('castDiagram').replaceChildren();
   }
 };
@@ -163,7 +168,14 @@ svg.querySelectorAll('.wx-node').forEach(node=>{
   });
 });
 dayGanzhiSelect.innerHTML = JIAZI60.map((d,i)=>`<option value="${i}">${d.label}</option>`).join('');
-dayGanzhiSelect.value = String(getTodayJiaziIndex());
+const dayLookupTimeInput = document.getElementById('dayLookupTime');
+function resetCastCalendar() {
+  state.knownCastDate = null;
+  state.daySelectionMode = 'auto';
+  dayLookupDateInput.value = '';
+  dayLookupTimeInput.value = '';
+  dayGanzhiSelect.value = String(getTodayJiaziIndex());
+}
 
 // ---- 年月时柱/日期显示要用哪个"时刻"算：默认是null，表示用renderPlate()里现取的
 // "现在"（正常摇卦场景）；只有下面"按公历日期反查日柱"成功命中之后，才会把那个具体日期
@@ -174,11 +186,11 @@ dayGanzhiSelect.value = String(getTodayJiaziIndex());
 // 本身是模糊的（六十天一轮回，没法反推唯一对应哪一天），没法再关联到具体日期。
 
 
-dayGanzhiSelect.addEventListener('change', ()=>{state.knownCastDate=null;state.daySelectionMode='manual';document.getElementById('dayLookupDate').value='';document.getElementById('dayLookupTime').value='';});
+dayGanzhiSelect.addEventListener('change', ()=>{state.knownCastDate=null;state.daySelectionMode='manual';dayLookupDateInput.value='';dayLookupTimeInput.value='';});
 if(dayLookupDateInput){
   dayLookupDateInput.addEventListener('change', ()=>{
     const v = dayLookupDateInput.value; // "YYYY-MM-DD"
-    if(!v){state.knownCastDate=null;state.daySelectionMode='auto';dayGanzhiSelect.value=String(getTodayJiaziIndex());return;}
+    if(!v){resetCastCalendar();return;}
     const [y,m,d] = v.split('-').map(Number);
     if(!y || !m || !d) return;
     const picked = new Date(y, m-1, d); // 按本地日历日期算，跟getTodayJiaziIndex(new Date())默认走同一套时区口径
@@ -186,13 +198,13 @@ if(dayLookupDateInput){
     // 选选项这种真实交互），所以这里设置knownCastDate不会被自己刚改的下拉框清空。
     dayGanzhiSelect.value = String(getTodayJiaziIndex(picked));
     state.knownCastDate = picked; state.daySelectionMode='date';
-    const time=document.getElementById('dayLookupTime').value;if(time){const [h,min]=time.split(':').map(Number);state.knownCastDate.setHours(h,min);}
+    const time=dayLookupTimeInput.value;if(time){const [h,min]=time.split(':').map(Number);state.knownCastDate.setHours(h,min);}
     showToast(`已按 ${v} 反查并选中日柱：${JIAZI60[getTodayJiaziIndex(picked)].label}`);
   });
 }
 
-document.getElementById('dayLookupTime').addEventListener('change',()=>{
-  if(state.knownCastDate){const [h,m]=(document.getElementById('dayLookupTime').value||'00:00').split(':').map(Number);state.knownCastDate.setHours(h,m,0,0);}
+dayLookupTimeInput.addEventListener('change',()=>{
+  if(state.knownCastDate){const [h,m]=(dayLookupTimeInput.value||'00:00').split(':').map(Number);state.knownCastDate.setHours(h,m,0,0);}
 });
 
 
@@ -254,7 +266,7 @@ castModeToggle.addEventListener('click', (e)=>{
 });
 
 manualCastBtn.addEventListener('click', async ()=>{
-  if(!manualLineTouched.every(Boolean)){showToast('请先逐一确认六爻的录入结果，再生成排盘','error');return;}
+  if (!validateManualLines()) return;
   // 修正录入的特例：上一卦本来就是手动填的、问题也没换，
   // 说明大概率是填错了某一爻想改——现实中的摇卦只发生了一次，
   // 重新生成排盘只是数据修正，不算重新起卦，不受"一事不问二卦"拦截。
@@ -266,10 +278,7 @@ manualCastBtn.addEventListener('click', async ()=>{
   const sameQuestion = castStore.legacy &&
     (currentQuestion === '' || isSameQuestion(currentQuestion, castStore.question || ''));
   if(castStore.legacy && castStore.legacy.source === 'manual' && sameQuestion){
-    if(castsRemainingInWindow() <= 0){
-      showToast('短时间内已经摇太多次了，心诚则灵，稍等一会再摇（10 分钟内最多 3 次）', 'error', 4500);
-      return;
-    }
+    if (!checkCastQuota()) return;
     logCastEvent();
     performManualCast(true);
     return;
@@ -503,24 +512,29 @@ window.addEventListener('storage', (e)=>{
 
 // Reset only the active workspace; history, settings and cast quota remain saved.
 initializeReading();
+const readingModeChoice = document.getElementById('readingMode');
+const readingInputStatus = document.getElementById('readingInputStatus');
+readingModeChoice.addEventListener('change', () => { readingInputStatus.textContent = ''; });
+questionInput.addEventListener('input', () => {
+  readingInputStatus.textContent = '';
+  if (questionInput.value) workspaceResetNotice.hidden = true;
+});
 const emptyPlateMarkup = document.querySelector('#plateWrap .placeholder')?.outerHTML || '';
 function resetEntryDrafts() {
   state.activeAbortController?.abort();
   document.querySelector('.physics-dialog .physics-close')?.click();
   resetConversation();
   castStore.canonical = null; castStore.question = ''; castStore.time = null;
-  state.knownCastDate = null;
+  resetCastCalendar();
+  workspaceResetNotice.hidden = true;
+  workspaceResetNotice.textContent = '';
   hidePromptExportBoxes();
   state.lastExportCastText = null; state.lastExportQuestion = null;
   for (const id of ['questionInput','followUpInput','readingFollow','readingPaste','readingPrompt','promptOutputText','cleanupInputText','cleanupOutputText','followUpExportInput','followUpExportOutput']) {
     const input=document.getElementById(id);
     if(input) { input.value=''; input.dispatchEvent(new Event('input')); }
   }
-  for (let i=0;i<6;i++) {
-    const select=document.getElementById('manualLine'+i);
-    if(select) { select.value='7'; select.dispatchEvent(new Event('change')); }
-  }
-  manualLineTouched.fill(false);
+  resetManualLines();
   plateWrap.innerHTML=emptyPlateMarkup;
   const facts=document.getElementById('factCheckPanel'); facts.replaceChildren(); facts.hidden=true;
   document.getElementById('coinLog').replaceChildren();
@@ -528,7 +542,8 @@ function resetEntryDrafts() {
   copyRow.style.display='none';
   document.getElementById('readingStatus').textContent='';
   document.getElementById('readingComplete').checked=false;
-  const mode=document.getElementById('readingMode'); mode.value=''; mode.dispatchEvent(new Event('change'));
+  readingModeChoice.value=''; readingModeChoice.dispatchEvent(new Event('change'));
+  syncSelects();
   window.updateCurrentCastStatus();
 }
 initializePlateShare();
@@ -546,7 +561,11 @@ document.addEventListener('visibilitychange', () => {
   else if(hiddenAt !== null) {
     const expired = Date.now() - hiddenAt >= RETURN_RESET_MS;
     hiddenAt = null;
-    if(expired) resetEntryDrafts();
+    if(expired) {
+      resetEntryDrafts();
+      workspaceResetNotice.hidden = false;
+      workspaceResetNotice.textContent = '离开已满 30 分钟，已恢复空白工作台，卦簿记录仍保留。';
+    }
   }
 });
 
@@ -672,23 +691,35 @@ copyFollowUpExportBtn.addEventListener('click', ()=>{
   });
 });
 
+function readQuestionForReading() {
+  if (!readingModeChoice.value) {
+    readingInputStatus.textContent = '请先选择解读方式。';
+    document.getElementById('readingMode-trigger').focus();
+    return null;
+  }
+  const question = questionInput.value.trim();
+  if (!question) {
+    readingInputStatus.textContent = '请先填写想问的问题。';
+    questionInput.focus();
+    return null;
+  }
+  if(!readingSelected()&&isLifespanQuestion(question)){
+    showToast('传统上卦师不轻断生死寿数，这类问题这里不会生成解读——如果是身体或者情绪上的真实担忧，更建议找医生或者信得过的人聊聊', 'error', 6000);
+    return null;
+  }
+  readingInputStatus.textContent = '';
+  return question;
+}
+
 interpretBtn.addEventListener('click', async (event)=>{
+  const question = readQuestionForReading();
+  if (!question) return;
   const provider = activeProvider();
   if (!providerReady(provider)) {
     openSettings(interpretBtn, provider.id === 'deepseek' ? apiKeyInput : document.getElementById('providerKey'));
     return;
   }
   const physicalInput = castInputFromEvent(event);
-  if (!document.getElementById('readingMode').value) { showToast('先选择解读方式', 'error'); return; }
-  const question = questionInput.value.trim();
-  if(!question){
-    showToast('先写一下想问的问题', 'error');
-    return;
-  }
-  if(!readingSelected()&&isLifespanQuestion(question)){
-    showToast('传统上卦师不轻断生死寿数，这类问题这里不会生成解读——如果是身体或者情绪上的真实担忧，更建议找医生或者信得过的人聊聊', 'error', 6000);
-    return;
-  }
 
   let backgroundSearch=null;
   try{if(readingSelected())backgroundSearch=selectedBackground(question);}catch(e){showToast(e.message,'error');return;}
@@ -756,7 +787,6 @@ interpretBtn.addEventListener('click', async (event)=>{
         return;
       }
       aiStatus.textContent = '正在后台起卦…';
-      aiStatus.textContent = '正在后台起卦…';
       await performBackgroundCast(physicalInput, (done,total)=>{ aiStatus.textContent = `正在后台起卦 · ${done}/${total} 爻`; });
       castBtn.disabled = true; // performCast 结束会解锁摇卦按钮，这里重新锁住直到本次解读完成
     }
@@ -767,8 +797,7 @@ interpretBtn.addEventListener('click', async (event)=>{
       aiStatus.textContent = '结构化核对结果见下方';
       return;
     }
-    aiStatus.textContent = '正在调用 DeepSeek 生成解卦回复…';
-    showToast('正在调用 DeepSeek 生成解卦回复…');
+    aiStatus.textContent = `正在调用 ${providerDisplayName(activeProvider())} 生成解卦回复…`;
     const structuredCast = selectedAiInputMode() === 'structured' ? castStore.canonical : null;
     const castText = structuredCast ? null : formatCastDataForAI(castStore.canonical);
     // 这条历史记录id必须在调用 interpretWithDeepSeek 之前就生成好：interpretWithDeepSeek 内部
@@ -852,21 +881,13 @@ interpretBtn.addEventListener('click', async (event)=>{
 // castStore.legacy / 摇卦次数配额；反过来 interpretBtn 点击时也会顺带锁住摇卦按钮，
 // 这里额外检查 interpretBtn.disabled，防止"AI解读"正在跑的时候被"输出提示词"插队。
 promptBtn.addEventListener('click', async (event)=>{
-  if (!document.getElementById('readingMode').value) { showToast('先选择解读方式', 'error'); return; }
-  const physicalInput = castInputFromEvent(event);
   if(interpretBtn.disabled){
     showToast('"AI 解读"正在进行中，请稍等它结束', 'error');
     return;
   }
-  const question = questionInput.value.trim();
-  if(!question){
-    showToast('先写一下想问的问题', 'error');
-    return;
-  }
-  if(!readingSelected()&&isLifespanQuestion(question)){
-    showToast('传统上卦师不轻断生死寿数，这类问题这里不会生成解读——如果是身体或者情绪上的真实担忧，更建议找医生或者信得过的人聊聊', 'error', 6000);
-    return;
-  }
+  const question = readQuestionForReading();
+  if (!question) return;
+  const physicalInput = castInputFromEvent(event);
 
   let backgroundSearch=null;
   try{if(readingSelected())backgroundSearch=selectedBackground(question);}catch(e){showToast(e.message,'error');return;}
@@ -986,7 +1007,8 @@ followUpBtn.addEventListener('click', async ()=>{
     showToast('还没有可以追问的解读，先点一次"AI 解读"', 'error');
     return;
   }
-  if(!providerReady(activeProvider())){
+  const provider = activeProvider();
+  if(!providerReady(provider)){
     openSettings(followUpBtn);
     showToast('请先在设置中完成当前接口配置。', 'error');
     return;
@@ -1006,7 +1028,7 @@ followUpBtn.addEventListener('click', async ()=>{
   manualCastBtn.disabled = true;
   // "清空回复"同理会调 resetConversation()，追问期间也先锁住，等这轮追问完整结束再放开。
   clearResultBtn.disabled = true;
-  followUpStatus.textContent = '正在追问…';
+  followUpStatus.textContent = `正在通过 ${providerDisplayName(provider)} 追问…`;
 
   try{
     // 追问的实时预览要接在"已经落定的对话"后面，renderLive/renderThinking内部本来就会先铺settled turns，

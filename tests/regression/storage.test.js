@@ -4,12 +4,21 @@ import { migrateStorage, migrateCastSnapshot } from '../../src/storage/versions.
 import { loadHistory, saveHistory, historyTurnsOf } from '../../src/storage/history.js';
 import { saveActiveConversation, clearActiveConversationStorage } from '../../src/storage/conversation.js';
 import { configureStorageNotifications, safeSetItem } from '../../src/storage/local.js';
+import { castQuota, LS_KEY_CAST_LOG } from '../../src/storage/cast-log.js';
 import { state } from '../../src/app/state.js';
 import { castStore } from '../../src/app/cast-store.js';
 import { toLegacyCast } from '../../src/core/normalize.js';
 
 beforeEach(() => { localStorage.clear(); state.currentConversation = null; castStore.canonical = null; });
 afterEach(() => vi.restoreAllMocks());
+test('cast quota reports when the next slot opens, without changing the log', () => {
+  const raw = '[2000,1000,3000]';
+  localStorage.setItem(LS_KEY_CAST_LOG, raw);
+  expect(castQuota(4000)).toEqual({ remaining: 0, retryAfterMs: 597000 });
+  expect(castQuota(600999)).toEqual({ remaining: 0, retryAfterMs: 1 });
+  expect(castQuota(601000)).toEqual({ remaining: 1, retryAfterMs: 0 });
+  expect(localStorage.getItem(LS_KEY_CAST_LOG)).toBe(raw);
+});
 test('lazy migration preserves keys and original bytes; old flat/prompt/multi-turn histories survive', () => {
   const records = [
     { question: '旧问题', text: '旧回答', ts: 1 },

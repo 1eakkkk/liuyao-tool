@@ -49,7 +49,10 @@ async function verifySharedPlate(browser, base) {
     assert(await receiver.locator('#plateSharedNotice').isVisible());
     assert.equal(await receiver.locator('#plateWrap').textContent(), originalPlate);
     assert.equal(await receiver.locator('#castQuestionInput').inputValue(), '');
-    assert((await receiver.locator('#castQuotaHint').textContent()).includes('已起 3 卦'));
+    const quotaMessage = '10 分钟内已起 3 卦，约 10 分钟后可再起';
+    assert.equal(await receiver.locator('#castQuotaHint').textContent(), quotaMessage);
+    await receiver.locator('#castBtn').click();
+    assert((await receiver.locator('#toastWrap').textContent()).includes(quotaMessage));
     assert(await receiver.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await receiver.locator('#copyPlateShareBtn').click();
     await receiver.locator('#plateCopyFallback').waitFor();
@@ -87,6 +90,18 @@ try {for(const engine of browserEngines()) {
  try {for(const width of [320,390,1280]) {
   const page=await browser.newPage({viewport:{width,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(target||server.resolvedUrls.local[0]);
+  const defaultDay = await page.locator('#dayGanzhi').inputValue();
+  const defaultDayLabel = await page.locator('#dayGanzhi-trigger span').textContent();
+  const assertCalendarReset = async () => {
+    assert.equal(await page.locator('#dayLookupDate').inputValue(), '');
+    assert.equal(await page.locator('#dayLookupTime').inputValue(), '');
+    assert.equal(await page.locator('#dayGanzhi').inputValue(), defaultDay);
+    assert.equal(await page.locator('#dayGanzhi-trigger span').textContent(), defaultDayLabel);
+  };
+  const assertNoCast = async () => {
+    assert.equal(await page.locator('#plateWrap table').count(), 0);
+    assert.equal(await page.evaluate(() => localStorage.getItem('liuyao_cast_log')), null);
+  };
   await page.locator('.question-heading').waitFor();
   assert(await page.locator('.casting-coins').evaluate(image => image.complete && image.naturalWidth > 0));
   assert(await page.locator('.theme-switch').isHidden());
@@ -101,25 +116,59 @@ try {for(const engine of browserEngines()) {
   assert.equal(await page.locator('#readingMode').inputValue(),'');
   assert.equal(await page.locator('#readingMode-trigger span').textContent(),'选择');
   assert(await page.locator('#interpretBtn').isVisible());
+  for (const id of ['interpretBtn', 'promptBtn']) {
+    await page.locator('#'+id).click();
+    assert.equal(await page.locator('#readingInputStatus').textContent(), '请先选择解读方式。');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'readingMode-trigger');
+    assert(await page.locator('#aiSettings').isHidden());
+    await assertNoCast();
+  }
+  await page.locator('#readingMode').selectOption('legacy');
+  for (const id of ['interpretBtn', 'promptBtn']) {
+    await page.locator('#'+id).click();
+    assert.equal(await page.locator('#readingInputStatus').textContent(), '请先填写想问的问题。');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'questionInput');
+    assert(await page.locator('#aiSettings').isHidden());
+    await assertNoCast();
+  }
+  await page.locator('#questionInput').fill('临时问题');
   await page.locator('#interpretBtn').click();
   assert(await page.locator('#aiSettings').isVisible());
   assert(await page.locator('#apiKeyInput').evaluate(n=>n===document.activeElement));
-  assert.equal(await page.locator('#plateWrap table').count(),0);
+  await assertNoCast();
   await page.locator('#closeSettingsBtn').click();
   await page.waitForFunction(()=>document.activeElement?.id==='interpretBtn');
-  await page.locator('#questionInput').fill('临时问题');await page.locator('#promptBtn').click();
-  assert((await page.locator('#toastWrap').textContent()).includes('选择解读方式'));
+  if (width === 390) {
+    await page.locator('#promptBtn').click();
+    await page.locator('#promptOutputText').waitFor({timeout:90_000});
+    assert(await page.locator('#aiSettings').isHidden());
+    assert.equal(await page.locator('#plateWrap table').count(), 1);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('liuyao_cast_log')).length), 1);
+  }
   await page.locator('#readingMode').selectOption('structured');await page.reload();
   await page.locator('[data-tab=ai]').click();assert.equal(await page.locator('#questionInput').inputValue(),'');
   assert.equal(await page.locator('#readingMode').inputValue(),'');
   await page.locator('#questionInput').fill('返回时清空');await page.goto('about:blank');await page.goBack();
   await page.locator('[data-tab=ai]').click();assert.equal(await page.locator('#questionInput').inputValue(),'');
   await page.locator('[data-tab=caster]').click();await page.locator('[data-mode=manual]').click();
-  for(let i=0;i<6;i++)await page.locator(`#manualLine${i}`).selectOption('8');
+  assert.deepEqual(await page.locator('#manualLines .select-trigger span').allTextContents(), Array(6).fill('请选择'));
+  assert.equal(await page.locator('.manual-preview-hint').textContent(), '选择任一爻，即可预览卦画');
+  for (const index of [0, 2, 3, 4]) await page.locator(`#manualLine${index}`).selectOption(index === 0 ? '9' : '8');
+  const quotaBeforeManual = await page.evaluate(() => localStorage.getItem('liuyao_cast_log'));
   await page.locator('#manualCastBtn').click();
+  assert.equal(await page.locator('#manualCastStatus').textContent(), '请补选二爻、上爻。');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'manualLine1-trigger');
+  assert.equal(await page.evaluate(() => localStorage.getItem('liuyao_cast_log')), quotaBeforeManual);
+  for (const index of [1, 5]) await page.locator(`#manualLine${index}`).selectOption('8');
+  await page.locator('.calendar-settings summary').click();
+  await page.locator('#dayLookupDate').fill('2000-01-01');
+  await page.locator('#dayLookupTime').fill('10:30');
+  await page.locator('#manualCastBtn').click();
+  const [primary, changed] = await page.locator('#castDiagram .gua-diagram-label b').allTextContents();
   assert(await page.locator('.question-heading').isHidden());
   assert.equal(await page.locator('.caster-box > :first-child').getAttribute('class'), 'cast-result');
   await page.locator('[data-tab=ai]').click();
+  assert.equal(await page.locator('#currentCastSummary').textContent(), `本卦 ${primary} → 变卦 ${changed}`);
   await page.locator('#questionInput').fill('刷新前的问题');
   await page.locator('#readingMode').selectOption('legacy');
   await page.locator('#promptBtn').click();
@@ -127,6 +176,8 @@ try {for(const engine of browserEngines()) {
   const historyBefore = await page.evaluate(()=>localStorage.getItem('liuyao_interpret_history'));
   assert(historyBefore);
   await page.reload();
+  await assertCalendarReset();
+  assert(await page.locator('#workspaceResetNotice').isHidden());
   assert.equal(await page.locator('#plateWrap table').count(),0);
   await page.locator('.question-heading').waitFor();
   assert(await page.locator('.casting-coins').evaluate(image => image.complete && image.naturalWidth > 0));
@@ -139,6 +190,9 @@ try {for(const engine of browserEngines()) {
   assert.equal(await page.evaluate(()=>localStorage.getItem('liuyao_interpret_history')),historyBefore);
   await page.locator('[data-tab=caster]').click();
   await page.locator('[data-mode=manual]').click();
+  await page.locator('.calendar-settings summary').click();
+  await page.locator('#dayLookupDate').fill('2000-01-01');
+  await page.locator('#dayLookupTime').fill('10:30');
   for(let i=0;i<6;i++)await page.locator(`#manualLine${i}`).selectOption('8');
   await page.locator('#manualCastBtn').click();
   await page.evaluate(()=>{
@@ -148,18 +202,30 @@ try {for(const engine of browserEngines()) {
     window.testTime+=1000; window.testVisibility='visible';document.dispatchEvent(new Event('visibilitychange'));
   });
   assert.equal(await page.locator('#plateWrap table').count(),1);
+  assert.equal(await page.locator('#dayLookupDate').inputValue(), '2000-01-01');
+  assert.equal(await page.locator('#dayLookupTime').inputValue(), '10:30');
+  assert(await page.locator('#workspaceResetNotice').isHidden());
   await page.evaluate(()=>{
     window.testVisibility='hidden';document.dispatchEvent(new Event('visibilitychange'));
     window.testTime+=30*60*1000;window.testVisibility='visible';document.dispatchEvent(new Event('visibilitychange'));
     Date.now=window.testNow;delete document.visibilityState;
   });
   assert.equal(await page.locator('#plateWrap table').count(),0);
+  await assertCalendarReset();
+  assert.equal(await page.locator('#workspaceResetNotice').textContent(), '离开已满 30 分钟，已恢复空白工作台，卦簿记录仍保留。');
+  assert(await page.locator('#workspaceResetNotice').isVisible());
+  assert.deepEqual(await page.locator('#manualLines .select-trigger span').allTextContents(), Array(6).fill('请选择'));
   await page.locator('.question-heading').waitFor();
   assert(await page.locator('.casting-coins').evaluate(image => image.complete && image.naturalWidth > 0));
   // Resetting the workspace must not reset cast quota; clear quota only in this test fixture.
   await page.evaluate(()=>localStorage.removeItem('liuyao_cast_log'));
   for(let i=0;i<6;i++)await page.locator(`#manualLine${i}`).selectOption('8');
   await page.locator('#manualCastBtn').click();
+  const localDate = await page.evaluate(() => {
+    const today = new Date();
+    return `${today.getFullYear()}年${today.getMonth() + 1}月${today.getDate()}日`;
+  });
+  assert((await page.locator('#plateWrap .gua-date-row').textContent()).includes(localDate));
   await page.locator('.term-guide details').first().locator('summary').click();
   assert(await page.locator('.term-guide p').first().isVisible());await page.locator('[data-mode=system]').click();
   await page.locator('#castBtn').click();await page.locator('.physics-dialog').waitFor();assert(await page.locator('#confirmOverlay').isHidden());
@@ -168,7 +234,10 @@ try {for(const engine of browserEngines()) {
   await selectAppPanel(page,'guide');assert(await page.locator('#guide').isVisible());
   await page.locator('[data-tab=caster]').click();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-  await openAppHelp(page);await page.locator('#onboardCloseBtn').click();
+  await openAppHelp(page);
+  const guide = await page.locator('#onboardOverlay .onboard-step').nth(1).textContent();
+  assert(guide.includes('DeepSeek 或 OpenAI 兼容接口密钥') && guide.includes('贴回核对'));
+  await page.locator('#onboardCloseBtn').click();
   if(width<=740)assert(await page.locator('.learning-menu > summary').evaluate(n=>n===document.activeElement));
   await page.locator('#openJournalBtn').click();assert(await page.locator('#journalDialog').evaluate(n=>n.matches(':modal')));
   await page.locator('#closeJournalBtn').click();await page.locator('#journalDialog').waitFor({state:'hidden'});

@@ -497,6 +497,7 @@ body.experience .casting-help .desc {font-size:14px;line-height:1.85;}
 }
 
 :root body.experience .reading-lead {font-size:1.08em;font-weight:550;}
+#readingInputStatus:empty, #manualCastStatus:empty {display:none;}
 :root body.experience .compose-actions:has(.stop:not([style*="none"])) :is(#interpretBtn,#promptBtn) {display:none;}
 :root body.experience #currentCastStatus {position:sticky;top:72px;z-index:5;background:var(--ui-bg);}
 @media(max-width:740px) {

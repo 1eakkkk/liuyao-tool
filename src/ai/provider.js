@@ -10,6 +10,9 @@ export const PROVIDER_BASES = Object.freeze({
 
 export const COMPATIBLE_BILLING = '当前为自定义接口，费用以服务商账单为准';
 
+const providerNames = { deepseek: 'DeepSeek', siliconflow: '硅基流动', openrouter: 'OpenRouter', custom: '自定义接口' };
+export const providerDisplayName = provider => providerNames[provider.id];
+
 export function providerEndpoints(input) {
   let url;
   try { url = new URL(input.trim()); } catch { throw Error('请输入完整的接口地址。'); }

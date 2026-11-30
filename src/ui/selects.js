@@ -15,6 +15,7 @@ function sync() {
   }
   if (active?.select.disabled || (active && !active.button.getClientRects().length)) closeMenu();
 }
+export { sync as syncSelects };
 function openMenu(select, button) {
   if (active?.select === select) { closeMenu(true); return; }
   closeMenu();

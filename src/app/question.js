@@ -1,6 +1,7 @@
 import { castStore } from './cast-store.js';
 import { showToast, showConfirm } from '../ui/dialogs.js';
-import { logCastEvent, castsRemainingInWindow } from '../storage/cast-log.js';
+import { logCastEvent, castQuota } from '../storage/cast-log.js';
+import { castQuotaMessage, renderCastQuota } from '../ui/casting-view.js';
 import { state } from './state.js';
 
 
@@ -58,12 +59,17 @@ function isSameQuestion(a, b){
 // opts.skipCastConfirm：供"AI 解读"/"输出提示词"这两个调用方使用——它们在调用这里之前，
 // 已经自己弹过一次"是同一件事，还是换新事了？"的确认框，判断出确实要重新起卦了，
 // 这里就不用再问第二遍，只需要跟着把状态清干净、正常走频率限制+记录这一次摇卦事件。
+function checkCastQuota(){
+  const quota = castQuota();
+  renderCastQuota(quota);
+  if (quota.remaining) return true;
+  showToast(castQuotaMessage(quota), 'error', 4500);
+  return false;
+}
+
 async function guardBeforeCast(opts = {}){
   const { skipCastConfirm = false, background = false } = opts;
-  if(castsRemainingInWindow() <= 0){
-    showToast('短时间内已经摇太多次了，心诚则灵，稍等一会再摇（10 分钟内最多 3 次）', 'error', 4500);
-    return false;
-  }
+  if (!checkCastQuota()) return false;
   if(castStore.legacy){
     if(!skipCastConfirm && document.getElementById('questionInput')?.value.trim()){
       const wantsNewCast = await showConfirm(
@@ -95,4 +101,4 @@ async function guardBeforeCast(opts = {}){
   return true;
 }
 
-export { LIFESPAN_KEYWORDS, LIFESPAN_NON_HUMAN_HINTS, isLifespanQuestion, normQuestion, isSameQuestion, guardBeforeCast };
+export { LIFESPAN_KEYWORDS, LIFESPAN_NON_HUMAN_HINTS, isLifespanQuestion, normQuestion, isSameQuestion, checkCastQuota, guardBeforeCast };

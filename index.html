@@ -54,7 +54,7 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
     <div class="onboard-scroll" id="onboardScroll" tabindex="0">
       <h3 id="onboardTitle">怎么用这个工具</h3>
       <div class="onboard-step"><div class="num">1</div><div class="txt">想好一件事，点击 <b>摇卦</b>。已有线下结果，可直接录入六爻。</div></div>
-      <div class="onboard-step"><div class="num">2</div><div class="txt">到 <b>AI 解卦</b> 写下问题。使用自己的 DeepSeek Key 解读，或复制提示词给其他 AI，再贴回回复。</div></div>
+      <div class="onboard-step"><div class="num">2</div><div class="txt">到 <b>AI 解卦</b> 写下问题。可使用自己的 DeepSeek 或 OpenAI 兼容接口密钥解读，也可导出提示词给其他 AI，再贴回核对。</div></div>
       <div class="onboard-step"><div class="num">3</div><div class="txt">同一件事继续追问，新事另起一卦。<b>历史记录保存在当前浏览器</b>，重要内容请自行复制留存。</div></div>
   <details class="casting-help"><summary>起卦规矩 · 使用说明</summary>
     <p class="desc">世应、六亲已按八宫卦生成规则自动推出；空亡按日柱所在的"旬"标出。排盘结果下方还会同时列出年柱、月柱、时柱（按起卦这一刻的系统时间自动算出，不用手动填），方便对照查看。</p>
@@ -101,6 +101,7 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
 </header>
 
 <main id="mainContent">
+<p id="workspaceResetNotice" class="reading-note" role="status" hidden></p>
 
 <!-- ===================== TAB 1 ===================== -->
 <div class="panel" id="basics" role="tabpanel" aria-labelledby="tabbtn-basics" tabindex="0">
@@ -214,6 +215,7 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
 
         <div id="manualCastPanel" style="display:none;">
           <div class="manual-lines" id="manualLines"></div>
+          <p id="manualCastStatus" class="reading-note" role="status"></p>
           <button class="cast-btn" id="manualCastBtn">生成排盘</button>
         </div>
         </div>
@@ -392,7 +394,7 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
          成本很低，不用重新实现一份排盘表格。 -->
     <div class="current-cast-status" id="currentCastStatus" style="display:none;">
       <span id="currentCastSummary"></span>
-      <button type="button" class="text-action" id="viewCurrentCastBtn">查看排盘</button>
+      <button type="button" class="text-action" id="viewCurrentCastBtn">查看盘面</button>
     </div>
     <div class="ai-box">
       <label class="question-label" for="questionInput">想问的问题</label>
@@ -415,6 +417,7 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
         <label id="backgroundConfirmLabel" class="background-confirm" hidden><input id="backgroundConfirm" type="checkbox">我已核对对象及适用模式，将此背景用于当前问题</label>
         </div>
       </details>
+      <p id="readingInputStatus" class="reading-note" role="status"></p>
       <div class="ai-row compose-actions">
         <button class="ai-btn" id="interpretBtn">AI 解读</button>
         <button class="ai-btn ghost" id="promptBtn">用其他 AI 解读</button>

@@ -12,6 +12,12 @@ try {
     try {
       const page = await browser.newPage({ viewport: { width: engine === 'webkit' ? 320 : 390, height: 850 }, colorScheme: engine === 'webkit' ? 'dark' : 'light', reducedMotion: 'reduce' });
       const calls = [], unexpected = [], errors = [];
+      let replyGate;
+      const holdReply = () => {
+        let release;
+        replyGate = new Promise(resolve => { release = resolve; });
+        return release;
+      };
       page.on('pageerror', e => errors.push(e.message));
       await page.addInitScript(() => {
         localStorage.setItem('liuyao_deepseek_api_key', 'DEEPSEEK_MOCK_KEY');
@@ -24,6 +30,7 @@ try {
         calls.push({ url, method: request.method(), headers: request.headers(), body: request.postDataJSON() });
         if (url.endsWith('/models')) return route.fulfill({ json: { data: [{ id: 'mock-model' }] } });
         const body = calls.at(-1).body;
+        await replyGate;
         const structured = body.messages[0].content.includes('response_schema');
         if (!structured) return route.fulfill({ contentType: 'text/event-stream', body: packet('普通模拟回答') });
         const input = JSON.parse(body.messages[1].content);
@@ -57,7 +64,11 @@ try {
       await page.locator('#closeSettingsBtn').click();
       await page.locator('#questionInput').fill('这个计划适合怎样推进？');
       await page.locator('#readingMode').selectOption('legacy');
-      await page.locator('#interpretBtn').click();
+      const releaseOrdinary = holdReply();
+      try {
+        await page.locator('#interpretBtn').click();
+        await page.locator('#aiStatus').filter({hasText:'正在调用 自定义接口 生成解卦回复'}).waitFor();
+      } finally { releaseOrdinary(); }
       await page.getByText('普通模拟回答', { exact: false }).first().waitFor();
       await page.waitForFunction(() => document.querySelector('#aiMeta').textContent.includes('未返回用量'));
       await page.locator('#followUpInput').fill('第一步怎么做？');
@@ -67,7 +78,11 @@ try {
       await page.locator('#backgroundCheck summary').click();
       assert(await page.locator('#backgroundProviderNote').isVisible());
       assert(await page.locator('#backgroundSearchBtn').isHidden());
-      await page.locator('#interpretBtn').click();
+      const releaseStructured = holdReply();
+      try {
+        await page.locator('#interpretBtn').click();
+        await page.locator('#readingStatus').filter({hasText:'正在调用 自定义接口 生成结构化解读'}).waitFor();
+      } finally { releaseStructured(); }
       await page.waitForFunction(() => document.querySelector('#readingTurns .reading-conclusion')?.textContent === '结构化模拟回答');
       assert((await page.locator('#readingTurns').textContent()).includes('未返回用量'));
       await page.locator('#readingFollow').fill('下一步怎么做？');

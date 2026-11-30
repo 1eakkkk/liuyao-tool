@@ -25,6 +25,8 @@ try{for(const [index,width]of [1280,390,320].entries()){
  assert(summaryBox.y+summaryBox.height<=plateBox.y+1);
  assert.equal(await page.locator('.plate-calendar').evaluate(n=>n.open),false);
  await page.locator('#gotoAiTabBtn').click();assert(await page.locator('#currentCastStatus').isVisible());
+ const primaryName=await page.locator('#castDiagram .gua-diagram-label b').textContent();
+ assert.equal(await page.locator('#currentCastSummary').textContent(), `本卦 ${primaryName}`);
  assert(await page.locator('#questionInput').evaluate(n=>n===document.activeElement));
  await page.locator('#viewCurrentCastBtn').click();assert.equal(await page.locator('#plateWrap').textContent(),plateText);
  await page.locator('#gotoAiTabBtn').click();assert(await page.locator('#aiStats').isHidden());
@@ -72,7 +74,10 @@ try{for(const [index,width]of [1280,390,320].entries()){
  await page.locator('#closeJournalBtn').click();await page.waitForFunction(()=>!document.getElementById('journalDialog').open);
  // Also exercise the initial API button, not only the follow-up route.
  if(index!==0){await page.locator('[data-tab="caster"]').click();await page.locator('[data-mode="manual"]').click();for(let n=0;n<6;n++)await page.locator(`#manualLine${n}`).selectOption('8');await page.locator('#manualCastBtn').click();await page.locator('[data-tab="ai"]').click();}
+ const quotaCount=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('liuyao_cast_log')||'[]').length);
+ const quotaBefore=await quotaCount();
  await page.locator('#questionInput').fill('我能活多久，我很焦虑');await page.locator('#readingMode').selectOption('structured');await page.locator('#interpretBtn').click();await page.waitForFunction(()=>document.querySelectorAll('#readingTurns article').length===1,{},{timeout:90000});assert.equal(calls.length,3);assert((await page.locator('#readingStatus').textContent()).includes('已完成'));assert.deepEqual(errors,[]);
+ assert.equal(await quotaCount(),quotaBefore+(index===0?1:0));
  report.push({engine,width,castHandoff:true,exportImport:true,initialApi:true,autoCast:index===0,api:'mocked',readableFallback:true,historySearch:true,themes:['light','dark'],errors});await context.close();
 }}finally{await browser.close();}
 fs.mkdirSync('test-results/practical-browser',{recursive:true});fs.writeFileSync(`test-results/practical-browser/${new URL(target).hostname==='127.0.0.1'?'local':'production'}-${engine}.json`,JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report));
