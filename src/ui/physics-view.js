@@ -67,6 +67,8 @@ function performCast(options = {}, startEvent = null){
     const dialog=document.createElement('section');dialog.className='physics-dialog physics-inline';
     dialog.setAttribute('aria-labelledby','physics-title');dialog.setAttribute('aria-describedby','physics-description');
     dialog.innerHTML=`<header class="physics-header"><h3 id="physics-title">三钱起卦</h3><button type="button" class="physics-close" aria-label="收起投掷区"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+    <p class="physics-question" hidden></p>
+    <details class="physics-review" hidden><summary>六爻已成 · 查看投掷记录</summary></details>
     <div class="physics-body"><section class="physics-table"><div class="physics-table-top"><span><i></i> 三钱起卦</span><span>${auto?'连续六爻':'逐爻投掷'}</span></div>
     <svg class="physics-scene" viewBox="0 0 600 400" role="img" aria-label="铜钱物理投掷桌面">
     <defs><radialGradient id="table-glow"><stop stop-color="var(--stage-center)"/><stop offset="1" stop-color="var(--stage-edge)"/></radialGradient><linearGradient id="coin-bronze" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#dbcca3"/><stop offset=".46" stop-color="#b69a64"/><stop offset="1" stop-color="#856c46"/></linearGradient><radialGradient id="coin-shadow"><stop stop-color="#000" stop-opacity=".5"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
@@ -80,13 +82,29 @@ function performCast(options = {}, startEvent = null){
     <aside class="physics-record"><div class="physics-record-title"><h4>投掷结果</h4><span class="physics-count">00 <small>/ 06</small></span></div><ol class="physics-results" aria-label="六爻投掷结果">${labels.map((name,i)=>`<li data-line="${i}" class="${i===0?'is-current':''}"><span class="physics-line-number">${name}</span><span class="physics-line-glyph"><i></i><i></i></span><span class="physics-line-name">${i===0?'待投':'—'}</span></li>`).reverse().join('')}</ol></aside></div>
     <footer class="physics-footer"><div class="physics-guidance"><strong class="physics-status" role="status" aria-live="polite">${auto?'点击一次，完成六爻':'点击投掷初爻'}</strong><p id="physics-description">字面记二 · 背面记三</p></div><button type="button" class="physics-throw"><span>${auto?'开始连续投掷':'投掷初爻'}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button></footer>`;
     document.querySelector('.question-composer').before(dialog);
+    const question = document.getElementById('castQuestionInput').value.trim();
+    const questionNote = dialog.querySelector('.physics-question');
+    if (question) {
+      questionNote.textContent = '所问 · ' + question;
+      questionNote.hidden = false;
+    }
     const status=dialog.querySelector('.physics-status'),launch=dialog.querySelector('.physics-throw');
     const count=dialog.querySelector('.physics-count'),caption=dialog.querySelector('.physics-stage-caption');
     const coinNodes=[...dialog.querySelectorAll('.physics-coin')],shadows=[...dialog.querySelectorAll('[data-shadow]')];
-    const previousFocus=document.activeElement;
+    const castTrigger=document.getElementById('castBtn');
     let lines=[],sim=null,frame=0,nextTimer=0,running=false,closed=false,complete=false,previousTime=0,accumulator=0;
     let input={vx:0,vy:0,distance:0,duration:0},retries=0;
-    function cleanup(){if(closed)return;closed=true;cancelAnimationFrame(frame);clearTimeout(nextTimer);window.removeEventListener('pagehide',cancel);document.removeEventListener('keydown',onKeyDown);dialog.remove();previousFocus?.focus({preventScroll:true});}
+    function cleanup(){
+      if(closed)return;
+      closed=true;cancelAnimationFrame(frame);clearTimeout(nextTimer);
+      window.removeEventListener('pagehide',cancel);document.removeEventListener('keydown',onKeyDown);
+      dialog.remove();
+      requestAnimationFrame(()=>{
+        if (castTrigger.getClientRects().length && !document.querySelector('dialog[open]')) {
+          castTrigger.focus({preventScroll:true});
+        }
+      });
+    }
     function cancel(){cleanup();if(!complete)reject(new Error('已取消本卦，未扣除摇卦次数'));}
     function onKeyDown(event){
       if(event.key==='Escape' && !event.defaultPrevented && !document.querySelector('dialog[open], .select-menu')){
@@ -145,7 +163,22 @@ function performCast(options = {}, startEvent = null){
           if(result?.line){
             lines.push(result.line);retries=0;running=false;record(result.line);dialog.classList.remove('is-rolling');draw();
             if(lines.length===6){
-              const data=commitPhysicsCast(lines,options);complete=true;status.textContent=data.guaName;caption.textContent='一念有始，六爻有应';dialog.querySelector('#physics-description').textContent='卦象已落定，可以继续查看解读。';launch.disabled=false;launch.querySelector('span').textContent='解读这一卦';dialog.classList.add('is-complete');launch.focus({preventScroll:true});resolve(data);return;
+              const data=commitPhysicsCast(lines,options);
+              complete=true;
+              status.textContent=data.guaName;
+              caption.textContent='六爻投掷完成';
+              questionNote.hidden=true;
+              const review=dialog.querySelector('.physics-review');
+              review.append(dialog.querySelector('.physics-body'));
+              review.hidden=false;
+              dialog.removeAttribute('aria-describedby');
+              dialog.classList.add('is-complete');
+              if (!document.querySelector('dialog[open]')) queueMicrotask(()=>{
+                const summary=document.getElementById('castSummary');
+                summary.focus({preventScroll:true});
+                summary.scrollIntoView({block:'start',behavior:'instant'});
+              });
+              resolve(data);return;
             }
             status.textContent=`${labels[lines.length-1]}已成 · ${auto?'即将投掷':'下一爻为'}${labels[lines.length]}`;caption.textContent='铜钱已落定';launch.disabled=false;launch.querySelector('span').textContent='投掷'+labels[lines.length];
             if(auto){launch.disabled=true;nextTimer=setTimeout(begin,550);return;}
@@ -158,7 +191,7 @@ function performCast(options = {}, startEvent = null){
         }
       }catch(e){cleanup();reject(e);}
     }
-    launch.onclick=(event)=>{if(complete){document.getElementById('gotoAiTabBtn')?.click();return;}retries=0;input={...castInputFromEvent(event),phase:(event.timeStamp/1000)%(Math.PI*2)};begin();};
+    launch.onclick=(event)=>{retries=0;input={...castInputFromEvent(event),phase:(event.timeStamp/1000)%(Math.PI*2)};begin();};
     dialog.querySelectorAll('.physics-results li').forEach(row=>row.classList.add('is-pending'));
     draw();
     dialog.scrollIntoView({block:'start',behavior:'instant'});

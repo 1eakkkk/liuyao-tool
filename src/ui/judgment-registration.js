@@ -93,11 +93,13 @@ export function renderRegistrationLibrary(){
 }
 export function bindRegistrationLibrary(loadHistory,render,toast,download){
  const root=document.getElementById('registrationRecords'),file=document.getElementById('registrationImportFile'),button=document.getElementById('registrationImportConfirm'),status=document.getElementById('registrationImportStatus');if(!root||!file||!button||!status||root.dataset.bound)return;root.dataset.bound='true';
+ const picker=document.getElementById('chooseRegistrationFileBtn'),fileName=document.getElementById('registrationFileName');
+ picker.addEventListener('click',()=>file.click());
  bindRegistrations(root,loadHistory,render,toast,download);let pending=null,generation=0;
- file.addEventListener('change',async()=>{const token=++generation;pending=null;button.hidden=true;button.disabled=false;const selected=file.files?.[0];if(!selected)return;status.textContent='正在检查备份…';
+ file.addEventListener('change',async()=>{const token=++generation;pending=null;button.hidden=true;button.disabled=false;const selected=file.files?.[0];fileName.textContent=selected?.name||'未选择文件';if(!selected){status.textContent='';return;}status.textContent='正在检查备份…';
  try{if(selected.size>5000000)throw Error('备份文件超过5MB，未读取。');const raw=await selected.text(),preview=await previewRegistrationImport(raw);if(token!==generation)return;pending={raw,hash:preview.backupHash};status.textContent=`新增 ${preview.added} 条登记，追加 ${preview.appended} 条结果，${preview.duplicates} 条重复不变。确认后合并，不覆盖本机判断。`;button.hidden=!(preview.added||preview.appended);}catch(e){if(token===generation)status.textContent=e.message||'备份无法读取，未导入。';}});
- button.addEventListener('click',async()=>{if(!pending)return;const token=++generation,selected=pending;button.disabled=true;file.disabled=true;
- try{const result=await importRegistrationBackup(selected.raw,selected.hash);if(token!==generation)return;pending=null;file.value='';button.hidden=true;status.textContent=`已导入 ${result.added} 条登记，追加 ${result.appended} 条结果；原本机记录保留。`;render();}
- catch(e){status.textContent=e.message||'未导入，原数据保留。';}finally{button.disabled=false;file.disabled=false;}});
+ button.addEventListener('click',async()=>{if(!pending)return;const token=++generation,selected=pending;button.disabled=true;file.disabled=true;picker.disabled=true;
+ try{const result=await importRegistrationBackup(selected.raw,selected.hash);if(token!==generation)return;pending=null;file.value='';fileName.textContent='未选择文件';button.hidden=true;status.textContent=`已导入 ${result.added} 条登记，追加 ${result.appended} 条结果；原本机记录保留。`;render();}
+ catch(e){status.textContent=e.message||'未导入，原数据保留。';}finally{button.disabled=false;file.disabled=false;picker.disabled=false;}});
  renderRegistrationLibrary();
 }

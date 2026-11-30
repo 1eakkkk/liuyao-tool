@@ -53,6 +53,7 @@ try {
       await page.setViewportSize({width:390,height:844});
       await page.locator('[data-tab=caster]').tap();await page.locator('[data-mode=system]').tap();await page.locator('#castBtn').tap();assert(await page.locator('#confirmOverlay').isHidden());
       await page.locator('.physics-inline').waitFor({state:'visible'});
+      assert(await page.locator('.question-composer').isHidden());
       assert.equal(await page.locator('.physics-dialog:modal').count(),0,'Physical casting stays inline');
       await page.locator('.physics-results .is-done').first().waitFor({timeout:90000});
       assert.equal(await page.locator('.physics-throw').evaluate(n=>getComputedStyle(n).userSelect),'none');
@@ -76,6 +77,8 @@ try {
       await page.emulateMedia({reducedMotion:'reduce'});
       assert.equal(await page.locator('.physics-results .is-done').count(),1);
       await page.locator('.physics-close').tap();
+      assert(await page.locator('.question-composer').isVisible());
+      await page.waitForFunction(()=>document.activeElement?.id==='castBtn');
       await page.emulateMedia({reducedMotion:'reduce'});await page.locator('[data-tab=ai]').tap();
       assert.equal(await page.locator('#ai').evaluate(n=>getComputedStyle(n).animationName),'none');
       assert.deepEqual(errors,[]);

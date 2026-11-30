@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { browserEngines, launchBrowser, clipboardTestContext } from './browser-test-launch.js';
 import { createServer, preview } from 'vite';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
@@ -8,13 +8,14 @@ import { buildStructuredAiInput } from '../src/ai/structured-input.js';
 const dev = await createServer({ server: { port: 4322, strictPort: true } });
 await dev.listen();
 const built = await preview({ preview: { port: 4323, strictPort: true } });
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'msedge', headless: true });
+const [engine] = browserEngines(['chromium']);
+const browser = await launchBrowser(engine);
 const report = [], records = [];
 const usage = { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120, prompt_cache_hit_tokens: 0, prompt_cache_miss_tokens: 100 };
 const answer = '固定流式回复，供 Phase 4 链路验证。';
 try {
   for (const [target, url] of Object.entries({ dev: dev.resolvedUrls.local[0], built: built.resolvedUrls.local[0] })) {
-    const context = await browser.newContext({ timezoneId: 'Asia/Shanghai', permissions: ['clipboard-read', 'clipboard-write'] });
+    const context = await clipboardTestContext(browser, engine, { timezoneId: 'Asia/Shanghai' });
     const page = await context.newPage(), errors = [], requests = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.route('https://fonts.googleapis.com/**', route => route.abort());

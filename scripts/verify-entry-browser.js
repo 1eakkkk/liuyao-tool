@@ -53,6 +53,7 @@ async function verifySharedPlate(browser, base) {
     assert.equal(await receiver.locator('#castQuotaHint').textContent(), quotaMessage);
     await receiver.locator('#castBtn').click();
     assert((await receiver.locator('#toastWrap').textContent()).includes(quotaMessage));
+    assert(await receiver.locator('#toastWrap').evaluate(toast=>toast.getBoundingClientRect().top > document.querySelector('.app-header').getBoundingClientRect().bottom));
     assert(await receiver.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await receiver.locator('#copyPlateShareBtn').click();
     await receiver.locator('#plateCopyFallback').waitFor();
@@ -165,6 +166,19 @@ try {for(const engine of browserEngines()) {
   await page.locator('#dayLookupTime').fill('10:30');
   await page.locator('#manualCastBtn').click();
   const [primary, changed] = await page.locator('#castDiagram .gua-diagram-label b').allTextContents();
+  const calendar = page.locator('#castCalendarSummary');
+  assert(await calendar.isVisible());
+  assert.deepEqual(await calendar.locator('dd').allTextContents(), ['己卯','丙子','戊午','丁巳','子、丑']);
+  assert(await calendar.evaluate(root => {
+    const band = root.getBoundingClientRect();
+    return [...root.children].every(item=>{
+      const box = item.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(item.querySelector('dd'));
+      return getComputedStyle(item).whiteSpace === 'nowrap' &&
+        range.getClientRects().length === 1 && box.right <= band.right + 1;
+    });
+  }));
   assert(await page.locator('.question-heading').isHidden());
   assert.equal(await page.locator('.caster-box > :first-child').getAttribute('class'), 'cast-result');
   await page.locator('[data-tab=ai]').click();
@@ -182,6 +196,7 @@ try {for(const engine of browserEngines()) {
   await page.locator('.question-heading').waitFor();
   assert(await page.locator('.casting-coins').evaluate(image => image.complete && image.naturalWidth > 0));
   assert(await page.locator('#castSummary').isHidden());
+  assert(await calendar.isHidden());
   assert.equal(await page.locator('#castDiagram').textContent(),'');
   await page.locator('[data-tab=ai]').click();
   assert.equal(await page.locator('#questionInput').inputValue(),'');

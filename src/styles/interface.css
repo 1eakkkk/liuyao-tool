@@ -2,22 +2,6 @@
    Keep business content and cast diagrams in their existing components.
    Select menus retain native values; date pickers use platform behavior. */
 :root {
-  color-scheme: light;
-  --ui-bg: #f4f6f8;
-  --ui-surface: #fff;
-  --ui-subtle: #edf2f5;
-  --ui-text: #20313b;
-  --ui-muted: #586875;
-  --ui-border: #d8e0e6;
-  --ui-accent: #226859;
-  --ui-accent-hover: #175344;
-  --ui-accent-soft: #e6f2ed;
-  --ui-danger: #b34437;
-  --ui-radius: 12px;
-  --ui-card-radius: 20px;
-  --ui-control-height: 48px;
-  --ui-shadow: 0 5px 20px #24394b06;
-  --ui-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   /* Legacy semantic aliases keep rendered cards and inline labels consistent. */
   --ink: var(--ui-bg);
   --paper: var(--ui-text);
@@ -25,18 +9,11 @@
   --panel: var(--ui-surface);
   --panel-2: var(--ui-subtle);
   --border: var(--ui-border);
-  --border-soft: #b7c5ce;
-  --border-faint: #e7edf1;
   --brass: var(--ui-accent);
-  --brass-dim: #53796d;
   --brass-bright: var(--ui-accent-hover);
-  --jade: #23735b;
   --vermilion: var(--ui-danger);
-  --vermilion-bright: #ba4c3e;
-  --vermilion-text: #aa3e31;
   --text: var(--ui-text);
   --text-lo: var(--ui-text);
-  --text-mid: #475b68;
   --text-dim: var(--ui-muted);
   --text-dim-sm: var(--ui-muted);
   --line: var(--ui-border);
@@ -367,15 +344,6 @@ body .theme-switch button[aria-pressed=true] { background:var(--ui-surface); col
 body .theme-switch button:hover { color:var(--ui-text); }
 body [hidden] { display:none !important; }
 @media(max-width:520px){body .theme-switch {width:100%;}body .theme-switch button {flex:1;padding-inline:8px;} }
-:root[data-theme=dark] {
-  color-scheme:dark;
-  --ui-bg:#11191f; --ui-surface:#1b262e; --ui-subtle:#25333d;
-  --ui-text:#e3edf2; --ui-muted:#afc0ca; --ui-border:#3b4e5b;
-  --ui-accent:#87d7b8; --ui-accent-hover:#a4e6cc; --ui-accent-soft:#263f38;
-  --ui-danger:#ffab9e; --ui-shadow:0 5px 20px #00000012;
-  --border-soft:#657e8b; --border-faint:#354651; --text-mid:#c2d1da;
-  --brass-dim:#9fc6b7; --jade:#8ed7b6; --vermilion-bright:#ef9a86; --vermilion-text:#ffb5a4;
-}
 :root[data-theme=dark] body :is(.hero,.tabs,.gua-card,.plate-card,.history-item,.onboard-card,.confirm-card,.onboard-actions,.physics-dialog,table.ref,.key-status.no-key,.toast) { background:var(--ui-surface); color:var(--ui-text); border-color:var(--ui-border); }
 :root[data-theme=dark] body :is(.ai-settings,.history-panel,.ai-result,.note,.plate > .placeholder:only-child,.fact-check-panel,section.block-collapse,table.ref.ref-cards tr) { background:var(--ui-surface); border-color:var(--ui-border); color:var(--ui-text); }
 :root[data-theme=dark] body :is(.current-cast-status,#readingStatus,.onboard-step .num,.physics-seal,.mode-btn.active,.tab-btn.active) { background:var(--ui-accent-soft); color:var(--ui-accent); border-color:var(--ui-border); }

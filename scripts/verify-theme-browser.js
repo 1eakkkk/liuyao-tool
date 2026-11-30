@@ -45,13 +45,20 @@ try {
       await page.locator('#toggleSettingsBtn').click();
       assert(await page.locator('#roleSelect').isVisible()); assert(await page.locator('#effortSelect').isVisible());
       await page.locator('#closeSettingsBtn').click();
-      for(const width of [320,580,1280]) {
+      for(const width of [320,390,580,1280]) {
         await page.setViewportSize({width,height:900});
         for(const mode of ['light','dark']) {
           await openTheme(); await page.locator(`[data-theme-choice-button=${mode}]`).click();
           assert.equal(await page.locator('#questionInput').inputValue(),'切换主题保留问题');
           assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
           assert(await page.locator('.theme-switch').isHidden());
+          assert(await page.locator('.site-footer-note').evaluate(note=>{
+            const css=getComputedStyle(note);
+            return css.backgroundColor==='rgba(0, 0, 0, 0)' &&
+              css.boxShadow==='none' && css.color===getComputedStyle(note.parentElement).color;
+          }));
+          await page.locator('#readingMode').selectOption('structured');
+          assert(await page.locator('#readingMode-trigger span').evaluate(text=>text.scrollWidth<=text.clientWidth+1));
           await page.screenshot({path:`test-results/theme/${engine}-${width}-${mode}.png`,fullPage:true});
         }
       }
@@ -63,7 +70,7 @@ try {
       assert.equal(await page.locator('.physics-dialog').evaluate(n=>getComputedStyle(n).backgroundColor),surface,'Physical casting uses the current dark surface');
       await page.locator('.physics-close').click();
       assert.deepEqual(errors,[]);
-      reports.push({engine,systemChanges:'passed',overrideAndPersistence:'passed',widths:[320,580,1280],structuredSettings:'hidden',legacySettings:'available',errors});
+      reports.push({engine,systemChanges:'passed',overrideAndPersistence:'passed',widths:[320,390,580,1280],structuredSettings:'hidden',legacySettings:'available',errors});
     }finally{await browser.close();}
   }
 }finally{await server?.httpServer.close();}

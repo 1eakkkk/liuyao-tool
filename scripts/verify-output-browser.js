@@ -1,5 +1,5 @@
 import { createServer } from 'vite';
-import { chromium } from 'playwright';
+import { browserEngines, launchBrowser } from './browser-test-launch.js';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
@@ -9,7 +9,8 @@ let browser;
 const report = [];
 fs.mkdirSync('test-results/structured-output', { recursive: true });
 try {
-  browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'msedge', headless: true });
+  const [engine]=browserEngines(['chromium']);
+  browser = await launchBrowser(engine);
   for (const width of [1280, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 950 } });
     const page = await context.newPage(), errors = [], external = [];

@@ -47,12 +47,6 @@ html{overflow-anchor:none;}
      黄铜底色上对比度约6.4:1，过AA。 */
   --brass-bright:#cda866;
   --jade:#4f7a63;
-  /* ---------- 六神专用色（仅供排盘表格/卡片里六神名字前的小色块用，纯装饰性提示，
-     不参与判断逻辑）：青龙走--jade、朱雀走--vermilion-bright、勾陈走--brass，
-     这三个沿用已有变量；螣蛇、玄武现有色板里没有贴切的选项，这里单独开两个，
-     只在 .spirit-dot 里用，不影响其它任何地方。 ---------- */
-  --spirit-tengshe:#7d5a78;
-  --spirit-xuanwu:#33465a;
   --text-lo:#eee6d4;
   --text-mid:#c9bd9f;
   --text-dim:#8d8367;
@@ -495,21 +489,11 @@ table.ref.ref-wide{min-width:480px;}
   width:10px;height:10px;border-radius:2px;flex:none;
   background:var(--vermilion-bright);
 }
-/* ---------- 六神色块：排盘表格/卡片里六神名字前的一个小圆点，六种颜色分别对应
-   青龙(木/--jade)、朱雀(火/--vermilion-bright)、勾陈(土/--brass)、螣蛇(--spirit-tengshe)、
-   白虎(金，近纸白，配一圈细边框避免在浅色区域糊成一片)、玄武(水/--spirit-xuanwu，同样配边框)。
-   纯粹是扫读表格时的颜色辅助定位，不代表吉凶，不影响判断逻辑；具体用哪个类由JS里
-   spiritDotHtml()按六神名字挑，四处渲染（宽屏表格/窄屏卡片/复原态/历史记录）共用。 ---------- */
+/* 六神圆点仅辅助扫读，朱砂用于动爻与变出。 */
 .spirit-dot{
   display:inline-block;width:7px;height:7px;border-radius:50%;
-  margin-right:4px;flex:none;vertical-align:middle;
+  margin-right:4px;flex:none;vertical-align:middle;background:var(--border-soft);
 }
-.spirit-dot.qinglong{background:var(--jade);}
-.spirit-dot.zhuque{background:var(--vermilion-bright);}
-.spirit-dot.gouchen{background:var(--brass);}
-.spirit-dot.tengshe{background:var(--spirit-tengshe);}
-.spirit-dot.baihu{background:var(--paper);border:1px solid var(--brass-dim);}
-.spirit-dot.xuanwu{background:var(--spirit-xuanwu);border:1px solid var(--text-dim);}
 /* 配合上面JS里"变出"文案拆出的三个最小语义单元：每段自己不换行，段与段之间靠零宽空格
    (\u200B)提供断行机会——平时紧挨着显示没有可见空隙，只在窄屏真放不下时才在这几个点断开，
    且不会断在"(土)"这种括号中间，也不会因为单段太长逼出整表横向滚动。 */

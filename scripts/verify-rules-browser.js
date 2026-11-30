@@ -1,5 +1,5 @@
 import { createServer, preview } from 'vite';
-import {browserEngines,launchBrowser,openAppHelp} from './browser-test-launch.js';
+import {browserEngines,launchBrowser,openAppHelp,clipboardTestContext} from './browser-test-launch.js';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { buildRulesAbRecord, buildRulesAiInput } from '../src/ai/rules-input.js';
@@ -14,7 +14,7 @@ const usage = { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120, pr
 const answer = '固定流式回复，供 Phase 5 链路验证。';
 try {
   for (const [target, url] of Object.entries({ dev: dev.resolvedUrls.local[0], built: built.resolvedUrls.local[0] })) {
-    const context = await browser.newContext({ timezoneId: 'Asia/Shanghai', viewport: { width: target === 'built' ? 390 : 1280, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+    const context = await clipboardTestContext(browser, engine, { timezoneId: 'Asia/Shanghai', viewport: { width: target === 'built' ? 390 : 1280, height: 900 } });
     const page = await context.newPage(), errors = [], requests = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.route('https://fonts.googleapis.com/**', route => route.abort());

@@ -2,17 +2,22 @@ import { maskApiKey } from './helpers.js';
 import { interpretBtn, promptBtn, apiKeyInput, apiKeyStatus, priceHit, priceMiss, priceOutput } from './dom.js';
 import { loadModelChoice, loadPriceOverride, loadProviderSettings, saveProviderSettings } from '../storage/settings.js';
 import { PRICE_TABLES } from '../ai/config.js';
-import { activeProvider, PROVIDER_BASES, providerEndpoints, providerReady, resolveProvider, testProviderConnection } from '../ai/provider.js';
+import { activeProvider, PROVIDER_BASES, providerDisplayName, providerEndpoints, providerReady, resolveProvider, testProviderConnection } from '../ai/provider.js';
 
 
 
 // 两种入口始终可见；未配置 Key 时，AI 解读入口直接打开设置。
 function updateApiKeyStatus(){
-  const has = providerReady(activeProvider());
-  apiKeyStatus.textContent = has ? '● 已设置' : '○ 未设置';
-  apiKeyStatus.classList.toggle('has-key', has);
-  apiKeyStatus.classList.toggle('no-key', !has);
-  interpretBtn.setAttribute('aria-haspopup', has ? 'false' : 'dialog');
+  const provider = activeProvider();
+  const ready = providerReady(provider);
+  const deepseekReady = providerReady(resolveProvider('deepseek'));
+  apiKeyStatus.textContent = deepseekReady ? '● 已设置' : '○ 未设置';
+  apiKeyStatus.classList.toggle('has-key', deepseekReady);
+  apiKeyStatus.classList.toggle('no-key', !deepseekReady);
+  document.getElementById('activeProviderName').textContent = providerDisplayName(provider);
+  document.getElementById('activeProviderState').textContent = ready ? '已保存' : '待配置';
+  document.getElementById('providerDraftStatus').hidden = document.getElementById('aiProviderSelect').value === provider.id;
+  interpretBtn.setAttribute('aria-haspopup', ready ? 'false' : 'dialog');
   promptBtn.classList.add('ghost');
 }
 
@@ -55,6 +60,14 @@ export function initializeProviderSettings() {
   const model = el('providerModel'), key = el('providerKey');
   const feedback = el('providerFeedback'), test = el('testProviderBtn');
   let saved;
+  function updateDraftStatus() {
+    const switched = select.value !== activeProvider().id;
+    const edited = select.value === 'deepseek'
+      ? !apiKeyInput.readOnly && !!apiKeyInput.value.trim()
+      : base.value.trim() !== (saved?.baseUrl || PROVIDER_BASES[select.value])
+        || model.value.trim() !== (saved?.model || '') || !!key.value.trim();
+    el('providerDraftStatus').hidden = !switched && !edited;
+  }
   function renderDraft() {
     saved = loadProviderSettings().profiles[select.value];
     const official = select.value === 'deepseek';
@@ -67,6 +80,7 @@ export function initializeProviderSettings() {
     key.value = '';
     key.placeholder = saved?.key ? '已保存，留空沿用' : '本机接口无鉴权时可留空';
     feedback.textContent = '';
+    updateDraftStatus();
   }
   function draft() {
     const id = select.value;
@@ -86,6 +100,7 @@ export function initializeProviderSettings() {
     key.value = '';
     key.placeholder = '请输入此地址对应的 Key';
   });
+  for (const input of [base, model, key, apiKeyInput]) input.addEventListener('input', updateDraftStatus);
   el('saveProviderBtn').addEventListener('click', () => {
     try {
       const { profile, provider } = draft();

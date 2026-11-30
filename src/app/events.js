@@ -13,7 +13,7 @@ import { cx, cy, R, pos, arcPath, activateWxNode } from '../ui/basics.js';
 import { buildManualLinesUI, resetManualLines, validateManualLines, renderManualPreview, performManualCast } from '../ui/manual-cast.js';
 import { isLifespanQuestion, isSameQuestion, checkCastQuota, guardBeforeCast } from '../app/question.js';
 import { castInputFromEvent, performBackgroundCast, performCast } from '../ui/physics-view.js';
-import { renderCastQuota, renderPlate, renderPlateFromCastData } from '../ui/casting-view.js';
+import { renderCastCalendarSummary, renderCastQuota, renderPlate, renderPlateFromCastData } from '../ui/casting-view.js';
 import { resetConversation, updateHistorySession } from '../app/conversation.js';
 import { renderStats, renderHistory } from '../ui/history-view.js';
 import { bindFeedback } from '../ui/outcome-feedback.js';
@@ -98,6 +98,7 @@ window.updateCurrentCastStatus = function(){
   const plateReady = !!d?.guaName && !!plateWrap.querySelector('table');
   document.getElementById('castNext').hidden = !plateReady;
   document.getElementById('castSummary').hidden = !plateReady;
+  renderCastCalendarSummary(plateReady ? castStore.canonical.calendar : null);
   updatePlateShare(plateReady ? castStore.canonical : null);
   if(d && d.guaName){
     const bianText = d.bianGuaName && d.bianGuaName !== d.guaName ? ` → 变卦 ${d.bianGuaName}` : '';
@@ -347,6 +348,11 @@ document.getElementById('viewCurrentCastBtn').addEventListener('click', ()=>{
   summary.focus({preventScroll:true});
   summary.scrollIntoView({block:'start',behavior:'instant'});
 });
+document.getElementById('newCastBtn').addEventListener('click', ()=>{
+  document.querySelector('.question-composer').scrollIntoView({block:'start',behavior:'instant'});
+  document.getElementById(state.castMode === 'manual' ? 'manualLine0-trigger' : 'castQuestionInput')
+    .focus({preventScroll:true});
+});
 ['copy','cut','contextmenu'].forEach(evt=>{
   apiKeyInput.addEventListener(evt, e=>{
     if(apiKeyInput.readOnly) e.preventDefault();
@@ -451,6 +457,7 @@ historyList.addEventListener('click', async (e)=>{
     actionEl.setAttribute('aria-expanded', String(item.classList.contains('expanded')));
     if (item.classList.contains('expanded') && e.detail > 0) replayFadeIn(item.querySelector('.history-item-body'));
   }else if(actionEl.dataset.action === 'delete'){
+    actionEl.focus({preventScroll:true});
     if(!(await showConfirm('删除这条解读记录？删除后无法恢复。已保存的判断登记与结果反馈会保留，可在历史顶部导出。',{title:'删除记录',okText:'删除',cancelText:'保留'}))) return;
     const list = loadHistory().filter(r => String(r.id) !== id);
     if(!saveHistory(list)){showToast('删除失败，请稍后再试','error');return;}
@@ -462,6 +469,7 @@ historyList.addEventListener('click', async (e)=>{
 
 clearHistoryBtn.addEventListener('click', async ()=>{
   if(!loadHistory().length) return;
+  clearHistoryBtn.focus({preventScroll:true});
   const ok = await showConfirm('确定清空全部历史记录和累计统计吗？此操作不可撤销。已保存的判断登记与结果反馈会保留，可在历史顶部导出。', {
     title: '清空历史记录', okText: '清空', cancelText: '取消'
   });

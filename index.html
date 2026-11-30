@@ -236,9 +236,18 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
       <div class="cast-result">
         <div class="cast-summary" id="castSummary" tabindex="-1" hidden>
           <div id="castDiagram"></div>
+          <dl id="castCalendarSummary" class="cast-calendar-summary" aria-label="四柱与旬空">
+            <div><dt>年柱</dt><dd data-calendar-field="year_ganzhi"></dd></div>
+            <div><dt>月柱</dt><dd data-calendar-field="month_ganzhi"></dd></div>
+            <div><dt>日柱</dt><dd data-calendar-field="day_ganzhi"></dd></div>
+            <div><dt>时柱</dt><dd data-calendar-field="hour_ganzhi"></dd></div>
+            <div><dt>旬空</dt><dd data-calendar-field="kongwang"></dd></div>
+          </dl>
           <div class="cast-next" id="castNext" hidden>
-            <span>卦已成，带着这一卦继续。</span>
+            <div class="cast-next-actions">
             <button class="cast-btn" id="gotoAiTabBtn" type="button">解读这一卦<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              <button class="ai-btn ghost" id="newCastBtn" type="button">另起一卦</button>
+            </div>
             <div class="plate-copy-actions">
               <button class="ai-btn ghost" id="copyPlateTextBtn" type="button">复制文本排盘</button>
               <button class="ai-btn ghost" id="copyPlateShareBtn" type="button" aria-describedby="plateShareLimit">复制分享链接</button>
@@ -392,11 +401,12 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
          完全看不出来——用户点"AI 解读"之前只能凭记忆或信任系统。这里补一条
          轻量状态提示，有 lastCastData 就渲染当前是哪一卦，没有就不显示，
          成本很低，不用重新实现一份排盘表格。 -->
+    <div class="ai-box">
+    <div class="reading-composer">
     <div class="current-cast-status" id="currentCastStatus" style="display:none;">
       <span id="currentCastSummary"></span>
       <button type="button" class="text-action" id="viewCurrentCastBtn">查看盘面</button>
     </div>
-    <div class="ai-box">
       <label class="question-label" for="questionInput">想问的问题</label>
       <textarea id="questionInput" autocomplete="off" aria-label="想问的问题" maxlength="500" placeholder="写下你的问题，以及会影响判断的背景。"></textarea>
       <div class="char-counter" id="questionCharCounter">0 / 500 字</div>
@@ -426,8 +436,9 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
       <div class="ai-row compose-tools">
         <button class="ai-btn ghost" id="toggleSettingsBtn" aria-expanded="false" aria-controls="aiSettings">设置</button>
         <button class="ai-btn ghost" id="toggleHistoryBtn" aria-expanded="false" aria-controls="historyPanel">问卦记录</button>
-        <span class="ai-status" id="aiStatus"></span>
+        <span class="ai-status" id="aiStatus" role="status"></span>
       </div>
+    </div>
 
       <!-- 提示词导出结果：不经本站API Key，把完整提示词（人设+回复风格+这次排盘+问题）
            以纯文本形式展示，供用户手动复制去豆包/Kimi/ChatGPT等任意AI软件粘贴提问。
@@ -495,7 +506,14 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
       </div>
 
       <dialog class="ai-settings" id="aiSettings" aria-labelledby="settingsTitle">
-        <header class="settings-header"><div><h2 id="settingsTitle">解读设置</h2><p>按你的习惯，设置一次即可。</p></div><button type="button" id="closeSettingsBtn" class="settings-close" aria-label="关闭设置">✕</button></header>
+        <header class="settings-header">
+          <div>
+            <h2 id="settingsTitle">解读设置</h2>
+            <p class="settings-active-provider" role="status">当前接口 <strong id="activeProviderName"></strong><span id="activeProviderState"></span></p>
+            <p id="providerDraftStatus" role="status" hidden>有未保存修改</p>
+          </div>
+          <button type="button" id="closeSettingsBtn" class="settings-close" aria-label="关闭设置">✕</button>
+        </header>
         <div class="settings-content">
         <p id="structuredSettingsNote" class="note" hidden>结构化模式支持回复篇幅与自定义语气；字数为生成目标，不保证精确达标，也不会为了凑数补造内容。</p>
 
@@ -515,7 +533,7 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
             <p class="ai-key-hint">当前为自定义接口，费用以服务商账单为准。</p>
           </div>
           <div class="ai-row">
-            <button class="ai-btn ghost" id="saveProviderBtn" type="button">保存接口</button>
+            <button class="ai-btn" id="saveProviderBtn" type="button">保存接口</button>
             <button class="ai-btn ghost" id="testProviderBtn" type="button">测试连接</button>
           </div>
           <p id="providerFeedback" class="ai-key-hint" role="status"></p>
@@ -529,8 +547,8 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
               <input type="text" id="apiKeyInput" class="key-input" placeholder="sk-xxxxxxxxxxxxxxxx" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="text">
               <div class="ai-key-hint">· <a class="ai-key-link" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">没有Key？去DeepSeek领取 →</a></div>
             </div>
-            <button class="ai-btn ghost" id="saveKeyBtn">保存 Key</button>
-            <button class="ai-btn ghost" id="clearKeyBtn">清除 Key</button>
+            <button class="ai-btn" id="saveKeyBtn">保存 Key</button>
+            <button class="ai-btn ghost quiet danger" id="clearKeyBtn">清除 Key</button>
           </div>
         </div>
 
@@ -657,7 +675,7 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
 
 </main>
 <footer class="site-footer">
-  <p class="note">卦簿保存在当前浏览器</p>
+  <p class="site-footer-note">卦簿保存在当前浏览器</p>
   <a class="source-link" href="https://github.com/1eakkkk/liuyao-tool" target="_blank" rel="noopener noreferrer" aria-label="在新标签页查看 GitHub 源码，喜欢的话可点 Star">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-12-2 14"/></svg>
     <span>GitHub</span>
@@ -673,7 +691,6 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
         </div>
         <div class="history-toolbar">
           <span class="ai-status">共 <span id="historyCount">0</span> 条</span>
-          <button class="ai-btn ghost" id="clearHistoryBtn">清空历史</button>
           <button class="ai-btn ghost" id="exportFeedbackBtn">导出登记与反馈</button>
         </div>
         <details class="history-stats"><summary>累计用量</summary><div class="ai-stats" id="aiStats"></div></details>
@@ -689,13 +706,20 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
         <div class="history-list" id="historyList"></div>
         <details class="history-feedback registration-library" id="registrationLibrary">
           <summary>判断登记 <span id="registrationCount">0</span></summary>
-          <p class="hint">独立保留原回答与结果。恢复备份不认证文件中的时间或预测。</p>
-          <label>导入判断登记备份<input type="file" id="registrationImportFile" accept=".json,application/json"></label>
-          <p class="hint">支持单条登记或“登记与反馈”备份；只导入判断登记，不恢复普通历史和事后反馈。</p>
-          <p role="status" id="registrationImportStatus"></p>
-          <button type="button" class="ai-btn" id="registrationImportConfirm" hidden>确认合并导入</button>
           <div id="registrationRecords"></div>
+          <details class="registration-import">
+            <summary>导入与规则说明</summary>
+            <p class="hint">仅合并判断登记和登记结果。备份中的时间与预测未经核实。</p>
+            <div class="registration-file">
+              <input type="file" id="registrationImportFile" accept=".json,application/json" hidden>
+              <button type="button" class="ai-btn ghost" id="chooseRegistrationFileBtn">选择备份文件</button>
+              <output id="registrationFileName" for="registrationImportFile" aria-live="polite">未选择文件</output>
+            </div>
+            <p role="status" id="registrationImportStatus"></p>
+            <button type="button" class="ai-btn" id="registrationImportConfirm" hidden>确认合并导入</button>
+          </details>
         </details>
+        <div class="journal-management"><button class="ai-btn ghost quiet danger" id="clearHistoryBtn">清空历史</button></div>
       </div>
 
 </div></dialog>

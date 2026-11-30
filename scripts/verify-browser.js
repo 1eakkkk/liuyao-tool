@@ -46,6 +46,8 @@ try {
         // The frozen test clock must advance through real transient-feedback
         // lifetimes; otherwise a toast blocks the sticky navigation forever.
         await page.clock.runFor(3600);
+        // Move off the help control before comparing screenshots across engines.
+        await page.mouse.move(1, 1);
         await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
         outputs[name][tab] = await page.screenshot({ path: `${out}/${width}-${tab}.png`, fullPage: true, animations: 'disabled' });
       };

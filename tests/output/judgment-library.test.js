@@ -9,7 +9,7 @@ const record=id=>({id,type:'structured',question:`计划 ${id}`,text:'这是一�
 
 beforeEach(()=>{
  localStorage.clear();vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-01T10:00:00+08:00'));
- document.body.innerHTML='<details id="registrationLibrary"><summary>判断登记 <span id="registrationCount"></span></summary><input type="file" id="registrationImportFile"><p id="registrationImportStatus"></p><button id="registrationImportConfirm" hidden>确认合并导入</button><div id="registrationRecords"></div></details>';
+ document.body.innerHTML='<details id="registrationLibrary"><summary>判断登记 <span id="registrationCount"></span></summary><input type="file" id="registrationImportFile"><button id="chooseRegistrationFileBtn">选择备份文件</button><output id="registrationFileName"></output><p id="registrationImportStatus"></p><button id="registrationImportConfirm" hidden>确认合并导入</button><div id="registrationRecords"></div></details>';
 });
 afterEach(()=>{vi.useRealTimers();document.body.replaceChildren();});
 

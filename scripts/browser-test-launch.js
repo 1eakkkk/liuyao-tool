@@ -16,6 +16,19 @@ export function launchBrowser(engine,target) {
   ...(remote&&process.env.HTTPS_PROXY?{proxy:{server:process.env.HTTPS_PROXY}}:{})});
 }
 
+export async function clipboardTestContext(browser, engine, options) {
+ const context=await browser.newContext(options);
+ if(engine==='chromium') await context.grantPermissions(['clipboard-read','clipboard-write']);
+ else await context.addInitScript(()=>{
+  let clipboard='';
+  Object.defineProperty(navigator,'clipboard',{value:{
+   writeText:async text=>{clipboard=text;},
+   readText:async()=>clipboard,
+  }});
+ });
+ return context;
+}
+
 export async function selectAppPanel(page,name) {
  if(['basics','guide'].includes(name)) {
   const menu=page.locator('.learning-menu');

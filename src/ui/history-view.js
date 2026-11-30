@@ -189,7 +189,7 @@ function renderHistory(){
       <div class="history-item-meta">${metaText}</div>
       ${plainExcerpt ? `<div class="history-preview">${escapeHtml(plainExcerpt)}${plainExcerpt.length >= 120 ? '…' : ''}</div>` : ''}
       <div id="history-body-${index}" class="history-item-body" tabindex="0" role="region" aria-label="历史记录详情，可滚动">${questionHtml}${restTurnsHtml}${customConfigHtml}${feedbackHtml(r, feedback)}${plateHtml}</div>
-      <button class="history-item-del" data-action="delete">删除这条</button>
+      <button type="button" class="history-item-del" data-action="delete">删除这条</button>
     </div>
   `;
   }).join('');

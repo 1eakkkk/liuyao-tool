@@ -54,17 +54,21 @@ export function initializeExperience() {
     panel.classList.add('open');
     toggle.setAttribute('aria-expanded','true');
     if (!dialog.open) dialog.showModal();
-    restoreJournalView();
     document.getElementById('journalFeedback').textContent='';
     entrance(dialog,[{opacity:.4,transform:'translateX(40px)'},{opacity:1,transform:'translateX(0)'}],340);
-    search.focus({preventScroll:true});
+    const focusTarget=journalScroll>0 ? closeButton : search;
+    focusTarget.focus({preventScroll:true});
+    restoreJournalView();
   }
   async function closeJournal() {
     captureJournalView();
     const revision=++closeRevision;
     const animation=entrance(dialog,[{opacity:1,transform:'translateX(0)'},{opacity:0,transform:'translateX(28px)'}],180);
     await animation?.finished.catch(()=>{});
-    if (revision===closeRevision && dialog.open) dialog.close();
+    if (revision===closeRevision && dialog.open) {
+      dialog.close();
+      if (journalTrigger.getClientRects().length) journalTrigger.focus({preventScroll:true});
+    }
   }
   toggle.addEventListener('click',()=>{
     if (panel.classList.contains('open')) showJournal(toggle);
@@ -92,7 +96,6 @@ export function initializeExperience() {
   });
   dialog.addEventListener('close',()=>{
     panel.classList.remove('open');toggle.setAttribute('aria-expanded','false');
-    if (journalTrigger.getClientRects().length) journalTrigger.focus({preventScroll:true});
   });
   const count=document.getElementById('historyCount'), badge=document.getElementById('journalBadge');
   function updateBadge() {

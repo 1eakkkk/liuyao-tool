@@ -20,16 +20,14 @@ try {
       {id:'experience-qa-history',ts:Date.now(),type:'legacy',question:'学习计划：问卦记录交互验收',text:'固定测试回复，仅用于验证取消和确认操作。'}
     ])));
     const page=await context.newPage(),errors=[],apiRequests=[];
+    page.setDefaultTimeout(30000);
     page.on('pageerror',error=>errors.push(error.message));
     await page.route('https://api.deepseek.com/**',route=>{apiRequests.push(route.request().url());return route.abort();});
     await page.goto(target,{waitUntil:'networkidle'});
     const overflow=()=>page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
     const activeId=()=>page.evaluate(()=>document.activeElement?.id || document.activeElement?.tagName);
     const screenshot=async name=>{
-      await page.evaluate(async()=>{
-        await Promise.all(document.getAnimations().filter(animation=>animation.playState==='running'&&animation.effect.getComputedTiming().iterations!==Infinity).map(animation=>animation.finished.catch(()=>{})));
-        window.scrollTo({top:0,behavior:'instant'});
-      });
+      await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
       await page.screenshot({path:`${output}/${width}-${name}.png`,fullPage:true,animations:'disabled'});
     };
     const journal=page.locator('#journalDialog');

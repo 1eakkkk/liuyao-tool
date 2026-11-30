@@ -18,6 +18,13 @@ import { rememberPlateTime } from './plate-share.js';
 // 常驻显示"10分钟窗口内还能摇几次"，不用等点击被拦下才知道有这个限制。
 // 用 getElementById 现查而不是顶层 const，是因为这个函数在DOM元素定义之前就已经声明，
 // 调用时（页面初始化/每次摇卦后）DOM早就ready了，没有先后顺序问题。
+function renderCastCalendarSummary(calendar){
+  for (const field of document.querySelectorAll('#castCalendarSummary [data-calendar-field]')) {
+    const value = calendar?.[field.dataset.calendarField];
+    field.textContent = calendar ? (Array.isArray(value) ? value.join('、') : value) || '未指定' : '';
+  }
+}
+
 function castQuotaMessage({ remaining, retryAfterMs }){
   if (remaining) return `10 分钟内还可起 ${remaining} 卦`;
   const minutes = Math.ceil(retryAfterMs / 60_000);
@@ -223,4 +230,4 @@ function renderPlateFromCastData(castData, question, castTime){
   if(window.updateCurrentCastStatus) window.updateCurrentCastStatus();
 }
 
-export { castQuotaMessage, renderCastQuota, renderPlate, renderPlateFromCastData };
+export { castQuotaMessage, renderCastCalendarSummary, renderCastQuota, renderPlate, renderPlateFromCastData };
