@@ -1,0 +1,54 @@
+{
+  "name": "liuyao-desktop",
+  "version": "2.2.0",
+  "private": true,
+  "description": "一念六爻 Windows 客户端",
+  "author": "1eakkkk",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test site-check.cjs",
+    "build:win": "node icon.cjs && electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.8.1",
+    "pngjs": "7.0.0"
+  },
+  "build": {
+    "appId": "cool.eak.liuyao",
+    "productName": "六爻问卦",
+    "artifactName": "liuyao-${version}-windows-${arch}.${ext}",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "site.cjs",
+      "settings.html",
+      "settings-preload.cjs",
+      "settings-renderer.js",
+      "recovery.html",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../site.json",
+        "to": "site.json"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "uninstallDisplayName": "六爻问卦"
+    }
+  }
+}

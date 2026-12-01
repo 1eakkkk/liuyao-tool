@@ -1,0 +1,44 @@
+import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
+
+plugins { id 'com.android.application' }
+
+def site = new JsonSlurper().parse(rootProject.file('../site.json'))
+def signingValues = ['ANDROID_KEYSTORE_PATH', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD'].collect { System.getenv(it) }
+def canSign = signingValues.every { it != null && !it.isBlank() }
+if (signingValues.any { it } && !canSign) throw new GradleException('All Android signing variables must be provided together.')
+
+android {
+    namespace 'cool.eak.liuyao'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'cool.eak.liuyao'
+        minSdk 22
+        targetSdk 34
+        versionCode 2
+        versionName '2.2.0'
+        buildConfigField 'String', 'SITE_JSON', JsonOutput.toJson(JsonOutput.toJson(site))
+        buildConfigField 'String', 'CONFIG_URL', '"https://raw.githubusercontent.com/1eakkkk/liuyao-tool/main/clients/site.json"'
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        if (canSign) {
+            release {
+                storeFile file(signingValues[0])
+                storePassword signingValues[1]
+                keyAlias signingValues[2]
+                keyPassword signingValues[3]
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (canSign) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
