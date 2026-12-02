@@ -512,71 +512,50 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
       <span class="ai-status" id="aiStatus" role="status"></span>
     </div>
 
-      <!-- 提示词导出结果：不经本站API Key，把完整提示词（人设+回复风格+这次排盘+问题）
-           以纯文本形式展示，供用户手动复制去豆包/Kimi/ChatGPT等任意AI软件粘贴提问。
-           填了Key时"AI解读"按钮不变，这个按钮始终额外可用；没填Key时只保留这一个按钮（见下方JS：updateApiKeyStatus）。
-           提示词本身用"========"分隔符包住角色规则和排盘数据两部分，并在结尾重复一遍"不要前言/不要Markdown"
-           的要求——因为普通AI对话框没有系统/用户角色区分，只能靠这种"分隔符+首尾呼应"的排版技巧提高对方AI
-           照办的概率，具体拼法见 buildExportPromptText。 -->
-      <div class="prompt-output-box reading-card" id="promptOutputBox" style="display:none;">
-        <span class="ai-status">① 复制提示词　→　② 发给外部 AI　→　③ 阅读回复</span>
-        <p class="prompt-followup-tip">继续追问可留在同一 AI 对话中；换平台时再用下方辅助工具。</p>
-        <textarea id="promptOutputText" class="prompt-output-text" readonly></textarea>
-        <div class="ai-row" style="margin-top:8px;">
-          <button class="ai-btn ghost" id="copyPromptBtn">复制提示词</button>
-          <button class="ai-btn ghost" id="closePromptBtn">收起</button>
+      <section class="prompt-output-box reading-card prompt-export-card" id="promptOutputBox" aria-labelledby="promptExportTitle" style="display:none;">
+        <div class="prompt-heading">
+          <h2 id="promptExportTitle">导出提示词</h2>
+          <p>复制完整提示词，粘贴到你使用的 AI。同一对话可直接追问。</p>
         </div>
-      </div>
+        <textarea id="promptOutputText" class="prompt-output-text" rows="7" readonly aria-labelledby="promptExportTitle"></textarea>
+        <div class="prompt-actions">
+          <button type="button" class="ai-btn" id="copyPromptBtn">复制提示词</button>
+          <button type="button" class="ai-btn ghost" id="closePromptBtn">收起</button>
+        </div>
+      </section>
 
-      <!-- 备用工具：整理格式 / 生成追问提示词。默认折叠——多数人把提示词复制过去发送后，
-           会直接在对方AI软件里接着追问（对方AI自己就有上下文记忆，不用来回复制粘贴），
-           这两步只在"想换个AI软件接着问 / 对方AI没有记忆 / 想把这次问答也存一份在本站"
-           这类情况下才用得上，收起来当一个可选入口，不占主流程的地方。 -->
-      <div class="prompt-extra-tools" id="promptExtraTools" style="display:none;">
+      <div class="reading-card prompt-extra-tools" id="promptExtraTools" style="display:none;">
         <div class="prompt-extra-toggle" id="promptExtraToggle">
-          <span>辅助工具 · 整理回复 / 换平台追问</span>
-          <span class="collapse-hint"></span>
+          <span class="prompt-extra-label"><strong>辅助工具</strong><span>整理回复 · 换平台追问</span></span>
         </div>
         <div class="prompt-extra-body">
+          <section class="prompt-tool" id="promptCleanupBox" aria-labelledby="promptCleanupTitle">
+            <div class="prompt-heading">
+              <h3 id="promptCleanupTitle">整理回复</h3>
+              <p>贴入外部 AI 的回复，整理格式并补充时辰、干支日说明。</p>
+            </div>
+            <textarea id="cleanupInputText" class="prompt-output-text" rows="4" aria-label="外部 AI 回复原文" placeholder="把外部 AI 的回复粘贴到这里…"></textarea>
+            <button type="button" class="ai-btn" id="cleanupRunBtn">整理格式</button>
+            <textarea id="cleanupOutputText" class="prompt-output-text" rows="4" readonly aria-label="整理结果" style="display:none;"></textarea>
+            <div class="prompt-actions" id="cleanupCopyRow" style="display:none;">
+              <button type="button" class="ai-btn ghost" id="copyCleanupBtn">复制整理结果</button>
+            </div>
+          </section>
 
-          <!-- 贴回矫正：对方AI原样吐出来的回复，本站没法像"AI解读"那样自动跑 stripMarkdown/annotateShichen/
-               annotateGanzhiDay 三道清洗，只能让用户把回复贴回来在本地跑一遍同样的清洗函数——不产生任何
-               网络请求和费用，纯前端字符串处理，复用的就是"AI解读"清洗回复用的那三个函数，保证两条路径
-               最终看到的格式一致。三道里 annotateGanzhiDay 这道尤其不能漏提：导出的提示词第8条规则明确
-               告诉对方AI"干支日期换算不用你管、系统会自动补上"，这个承诺只有用户走了这一步才会兑现，
-               如果说明文案只提前两道清洗，用户很容易看不出这步还兜着这层作用，顺手跳过。 -->
-          <div class="prompt-output-box" id="promptCleanupBox">
-            <span class="ai-status">贴入回复，整理格式并补充时辰、干支日的日期说明。</span>
-            <textarea id="cleanupInputText" class="prompt-output-text" placeholder="把对方AI回复的原文粘贴到这里…"></textarea>
-            <div class="ai-row" style="margin-top:8px;">
-              <button class="ai-btn ghost" id="cleanupRunBtn">整理格式</button>
+          <section class="prompt-tool" id="promptFollowupExportBox" aria-labelledby="promptFollowupTitle">
+            <div class="prompt-heading">
+              <h3 id="promptFollowupTitle">换平台追问</h3>
+              <p>在「整理回复」里贴入上一轮回复，再填写追问。</p>
             </div>
-            <textarea id="cleanupOutputText" class="prompt-output-text" readonly style="display:none;margin-top:8px;"></textarea>
-            <div class="ai-row" id="cleanupCopyRow" style="margin-top:8px;display:none;">
-              <button class="ai-btn ghost" id="copyCleanupBtn">复制整理结果</button>
+            <textarea id="followUpExportInput" class="prompt-output-text" rows="4" aria-label="追问内容" placeholder="这次想追问的内容…"></textarea>
+            <button type="button" class="ai-btn" id="followUpExportBtn">生成追问提示词</button>
+            <textarea id="followUpExportOutput" class="prompt-output-text" rows="4" readonly aria-label="追问提示词" style="display:none;"></textarea>
+            <div class="prompt-actions" id="followUpExportCopyRow" style="display:none;">
+              <button type="button" class="ai-btn ghost" id="copyFollowUpExportBtn">复制追问提示词</button>
             </div>
-          </div>
-
-          <!-- 追问提示词：导出路径没法像"AI解读"那样自动带上下文判断"是不是同一件事"，这里让用户把
-               上一轮对方AI的回复（可以直接用上面"整理格式"的结果）和这次追问内容交回来，重新拼一段
-               带着原排盘数据+上一轮问答+"一事不问二卦"规则的完整提示词，当作新一条消息发过去。
-               只在"换一个AI软件接着问"或"对方AI没有上下文记忆"时才需要——还在同一个对话里的话，
-               直接跟对方AI接着聊就行，不用来回复制这一步。 -->
-          <div class="prompt-output-box" id="promptFollowupExportBox">
-            <span class="ai-status">换平台追问：先在上方贴入旧回复，再填写新问题。</span>
-            <textarea id="followUpExportInput" class="prompt-output-text" placeholder="这次想追问的内容…"></textarea>
-            <div class="ai-row" style="margin-top:8px;">
-              <button class="ai-btn ghost" id="followUpExportBtn">生成追问提示词</button>
-            </div>
-            <textarea id="followUpExportOutput" class="prompt-output-text" readonly style="display:none;margin-top:8px;"></textarea>
-            <div class="ai-row" id="followUpExportCopyRow" style="margin-top:8px;display:none;">
-              <button class="ai-btn ghost" id="copyFollowUpExportBtn">复制追问提示词</button>
-            </div>
-          </div>
-
+          </section>
         </div>
       </div>
-
 
       <div class="ai-result" id="aiResult" aria-live="polite"></div>
       <section id="readingPanel" class="reading-panel reading-card" hidden aria-label="结构化解读">

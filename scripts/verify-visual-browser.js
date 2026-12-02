@@ -98,7 +98,7 @@ async function inspect(page, scopeSelector) {
         }
       }
     }
-    for (const row of scope.querySelectorAll('.ai-row,.plate-copy-actions,.cast-next-actions,.plate-image-actions,.plate-image-privacy,.journal-backup-actions,.confirm-actions,.onboard-actions,.day-lookup-row,.physics-footer,.history-panel')) {
+    for (const row of scope.querySelectorAll('.ai-row,.prompt-actions,.plate-copy-actions,.cast-next-actions,.plate-image-actions,.plate-image-privacy,.journal-backup-actions,.confirm-actions,.onboard-actions,.day-lookup-row,.physics-footer,.history-panel')) {
       if (!visible(row)) continue;
       const boxes = [...row.children].filter(visible).map(node => ({node, box: node.getBoundingClientRect()}));
       for (let i = 1; i < boxes.length; i++) {
@@ -237,6 +237,16 @@ async function drive(browser, engine, width, theme) {
     await capture('09-moving-plate', '#caster', '#castSummary');
     assert.equal(await page.locator('#castDiagram .gua-diagram-col').count(), 2);
     await capture('10-plate-terms', '#caster', '#plateWrap .term-guide');
+    if (width < 960) {
+      assert(await page.locator('#castDiagram').evaluate(chart => [...chart.querySelectorAll('.gua-diagram-col')].every(column => {
+        const box = column.getBoundingClientRect();
+        const line = column.querySelector('.gd-bar').getBoundingClientRect();
+        return line.width >= 60 && Math.abs(line.left + line.width / 2 - box.left - box.width / 2) < 1;
+      })), 'mobile hexagram lines are wide and centered below their names');
+      assert(await page.locator('#plateWrap .term-guide').evaluate(group =>
+        [...group.querySelectorAll('details p')].every(text => text.getBoundingClientRect().width >= group.clientWidth - 24)
+      ), 'expanded term descriptions use the full plate width');
+    }
     await capture('11-plate-calendar', '#caster', '#plateWrap .plate-calendar > summary');
 
     await click('#tabbtn-ai');
@@ -248,6 +258,35 @@ async function drive(browser, engine, width, theme) {
     await click('#interpretBtn');
     await show('#aiResult .convo-feedback');
     await capture('13-ai-rate-limit', '#ai', '#aiStatus');
+
+    await click('#promptBtn');
+    await show('#promptOutputText');
+    await capture('13a-prompt-export', '#ai', '#promptExportTitle');
+    await click('#promptExtraToggle button');
+    await show('#cleanupInputText');
+    await capture('13b-prompt-tools-empty', '#ai', '#promptExtraToggle');
+    await page.locator('#cleanupInputText').fill('**卦象观察**\n\n先列出现有条件，再选一项可以验证的小改动。');
+    await click('#cleanupRunBtn');
+    await show('#copyCleanupBtn');
+    await page.locator('#followUpExportInput').fill('下一步该怎么验证？');
+    await click('#followUpExportBtn');
+    await show('#copyFollowUpExportBtn');
+    assert.match(await page.locator('#cleanupOutputText').inputValue(), /可以验证的小改动/);
+    assert.match(await page.locator('#followUpExportOutput').inputValue(), /下一步该怎么验证/);
+    assert(await page.locator('.prompt-output-text').evaluateAll(fields => fields.every(field => {
+      const style = getComputedStyle(field);
+      return field.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) >= 4 * parseFloat(style.lineHeight);
+    })), 'all visible prompt fields have room for at least four lines');
+    await capture('13c-prompt-cleanup-result', '#ai', '#promptCleanupTitle');
+    await capture('13d-prompt-followup-result', '#ai', '#promptFollowupTitle');
+    await click('#closePromptBtn');
+    await hide('#promptExtraTools');
+    await click('#openJournalBtn');
+    await click('#clearHistoryBtn');
+    await click('#confirmOkBtn');
+    await click('#closeJournalBtn');
+    await hide('#journalDialog');
+
     await click('#readModeTabs [data-value=structured]');
     await click('#promptBtn');
     await capture('14-ai-export', '#ai', '#readingExportArea label[for=readingPrompt]');
@@ -316,7 +355,21 @@ async function drive(browser, engine, width, theme) {
     await openDetails('#onboardScroll details');
     await capture('32b-help-expanded', '#onboardOverlay', '#onboardCloseBtn');
     await click('#onboardCloseBtn');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await capture('33-footer', 'footer.site-footer', '.source-link');
+    assert(await page.locator('.app-header').evaluate(header =>
+      getComputedStyle(header).backgroundColor === getComputedStyle(document.body).backgroundColor &&
+      Math.abs(header.getBoundingClientRect().top) < 1
+    ), 'the sticky header masks the scrolled page with the canvas color');
+    if (width < 960) {
+      assert(await page.locator('.site-footer').evaluate(footer => {
+        const link = footer.querySelector('.source-link').getBoundingClientRect();
+        const note = footer.querySelector('.site-footer-note').getBoundingClientRect();
+        const dock = document.querySelector('.topbar .tabs').getBoundingClientRect();
+        return link.height >= 44 && link.bottom + 18 <= dock.top && link.left - note.right >= 8 &&
+          Math.abs(link.top + link.height / 2 - note.top - note.height / 2) < 1;
+      }), 'mobile footer is aligned and clear of the dock');
+    }
     await selectAppPanel(page, 'ai');
     await context.setOffline(true);
     await page.waitForFunction(() => navigator.onLine === false);
