@@ -10,6 +10,7 @@ const when = (1760000000000).toString(36) + '.480';
 const share = codes => target + `?c=${codes}&t=${when}`;
 const question = '这件事适合从哪个小步骤开始？';
 const completionUrls = new Set(['https://api.deepseek.com/chat/completions', 'https://api.deepseek.com/beta/chat/completions']);
+const accents = ['sage', 'ink', 'indigo', 'sand', 'cinnabar'];
 
 function testReply(input) {
   return {
@@ -22,9 +23,10 @@ function testReply(input) {
 }
 
 async function inspect(page, scopeSelector) {
-  return page.evaluate(selector => {
+  return page.evaluate(({ selector, accents }) => {
     const scope = document.querySelector(selector), width = document.documentElement.clientWidth;
     const issues = new Set(), styles = new Map();
+    const text = [];
     const css = node => {
       if (!styles.has(node)) styles.set(node, getComputedStyle(node));
       return styles.get(node);
@@ -55,7 +57,7 @@ async function inspect(page, scopeSelector) {
       surfaces.set(node, result);
       return result;
     }
-    function checkText(node, appearance) {
+    function checkText(node, appearance, accent) {
       if (node.closest('button:disabled,input:disabled,select:disabled,textarea:disabled,[aria-disabled=true]')) return;
       const ink = color(appearance.color);
       if (!ink || !ink[3]) return;
@@ -66,7 +68,7 @@ async function inspect(page, scopeSelector) {
       const contrast = (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05);
       const size = parseFloat(appearance.fontSize);
       const large = size >= 24 || size >= 18.66 && Number(appearance.fontWeight) >= 700;
-      if (contrast < (large ? 3 : 4.5)) issues.add(`contrast ${label(node)} ${contrast.toFixed(2)}`);
+      if (contrast < (large ? 3 : 4.5)) issues.add(`contrast ${label(node)} ${contrast.toFixed(2)} (${accent})`);
     }
 
     if (document.documentElement.scrollWidth > width + 1) issues.add('viewport overflow');
@@ -84,8 +86,8 @@ async function inspect(page, scopeSelector) {
         if (box.left < -1 || box.right > width + 1) issues.add('control beyond viewport ' + label(node));
       }
       if (node.matches('button,summary') && node.scrollWidth > node.clientWidth + 1) issues.add('control content clips ' + label(node));
-      if (node.matches('input[placeholder],textarea[placeholder]') && !node.value) checkText(node, getComputedStyle(node, '::placeholder'));
-      if ([...node.childNodes].some(child => child.nodeType === Node.TEXT_NODE && child.textContent.trim())) checkText(node, style);
+      if (node.matches('input[placeholder],textarea[placeholder]') && !node.value) text.push([node, true]);
+      if ([...node.childNodes].some(child => child.nodeType === Node.TEXT_NODE && child.textContent.trim())) text.push([node, false]);
       if (node.matches('summary') && node.querySelector(':scope > .acc-plus')) {
         const icon = node.querySelector(':scope > .acc-plus');
         if ((css(icon).transform !== 'none') !== node.parentElement.open) issues.add('fold icon state ' + label(node.parentElement));
@@ -98,7 +100,7 @@ async function inspect(page, scopeSelector) {
         }
       }
     }
-    for (const row of scope.querySelectorAll('.ai-row,.prompt-actions,.plate-copy-actions,.cast-next-actions,.plate-image-actions,.plate-image-privacy,.journal-backup-actions,.confirm-actions,.onboard-actions,.day-lookup-row,.physics-footer,.history-panel')) {
+    for (const row of scope.querySelectorAll('.ai-row,.prompt-actions,.plate-copy-actions,.cast-next-actions,.plate-image-actions,.plate-image-privacy,.journal-backup-actions,.confirm-actions,.onboard-actions,.day-lookup-row,.physics-footer,.history-panel,.plate-rule-row,.plate-rule-explainer-head')) {
       if (!visible(row)) continue;
       const boxes = [...row.children].filter(visible).map(node => ({node, box: node.getBoundingClientRect()}));
       for (let i = 1; i < boxes.length; i++) {
@@ -126,8 +128,28 @@ async function inspect(page, scopeSelector) {
         if (card && (card.top < 8 || card.bottom > innerHeight - 8)) issues.add('modal bottom clearance ' + label(scope));
       }
     }
+    // A palette only changes color variables. Check all palettes on the same
+    // mounted DOM so each state is exercised once and compared like for like.
+    const root = document.documentElement, initial = root.dataset.accent;
+    const immediate = document.createElement('style');
+    immediate.textContent = '*, *::placeholder { transition-property: none !important; }';
+    document.head.append(immediate);
+    try {
+      for (const accent of accents) {
+        root.dataset.accent = accent;
+        styles.clear();
+        surfaces.clear();
+        for (const [node, placeholder] of text) {
+          checkText(node, placeholder ? getComputedStyle(node, '::placeholder') : css(node), accent);
+        }
+      }
+    } finally {
+      root.dataset.accent = initial;
+      getComputedStyle(root).getPropertyValue('--accent');
+      immediate.remove();
+    }
     return [...issues];
-  }, scopeSelector);
+  }, { selector: scopeSelector, accents });
 }
 
 async function drive(browser, engine, width, theme) {
@@ -213,9 +235,20 @@ async function drive(browser, engine, width, theme) {
     assert(footerFits, 'download touch target has space below it');
     await closeImage();
 
+    await page.goto(share('787788'));
+    await show('#castSummary');
+    assert.equal(await page.locator('.cast-result .plate-rules').count(), 0);
+    await capture('07b-plain-plate', '#caster', '#castSummary');
     await page.goto(share('888888'));
     await capture('08-static-plate', '#caster', '#castSummary');
     assert.equal(await page.locator('#castDiagram .gua-diagram-col').count(), 1);
+    const shape = page.locator('#castDiagram [data-plate-rule=six-clashes]');
+    await shape.press('Enter');
+    assert.equal(await page.locator('#castDiagram .plate-rule-excerpt p').textContent(), '「冲者，散也。」');
+    await capture('08c-plate-shape-rule', '#caster', '#castDiagram .plate-rule-explainer');
+    assert.match(await page.locator('#castDiagram .plate-rule-fact').textContent(), /三组对应地支全部相冲/);
+    await shape.click();
+    assert.equal(await shape.getAttribute('aria-expanded'), 'false');
     await openImage();
     await show('#downloadPlateImageBtn');
     await capture('08a-plate-image-static', '#plateImageDialog', '#plateImageIncludeQuestion');
@@ -248,6 +281,29 @@ async function drive(browser, engine, width, theme) {
       ), 'expanded term descriptions use the full plate width');
     }
     await capture('11-plate-calendar', '#caster', '#plateWrap .plate-calendar > summary');
+    const monthClash = page.getByRole('button', { name: '第 2 爻 月破', exact: true });
+    const returnControl = page.getByRole('button', { name: '第 2 爻 回头克', exact: true });
+    await page.getByRole('button', { name: '第 1 爻 伏生飞', exact: true }).click();
+    assert.equal(await page.locator('#plateWrap .plate-rule-excerpt p').textContent(), '「伏去生飞名泄气」');
+    assert.match(await page.locator('#plateWrap .plate-rule-source').textContent(), /《增删卜易》.*飞伏神章/);
+    await monthClash.click();
+    assert.equal(await page.locator('#plateWrap .plate-rule-excerpt p').textContent(), '「月建沖之爲月破逐月之破日是也。」');
+    assert(await page.locator('#plateWrap .plate-rule-excerpt').evaluate(node =>
+      node.previousElementSibling.matches('.plate-rule-copy') &&
+      node.nextElementSibling.href === node.cite
+    ));
+    await capture('11a-plate-line-rule', '#caster', '#plateWrap .plate-rule-explainer');
+    assert.match(await page.locator('#plateWrap .plate-rule-fact').textContent(), /第 2 爻辰土与戌月建相冲/);
+    await returnControl.press('Space');
+    assert.equal(await monthClash.getAttribute('aria-expanded'), 'false');
+    assert.equal(await returnControl.getAttribute('aria-expanded'), 'true');
+    assert.equal(await page.locator('.cast-result .plate-rule-expander.open').count(), 1);
+    await capture('11b-plate-rule-switched', '#caster', '#plateWrap .plate-rule-explainer');
+    await click('#plateWrap .plate-rule-close');
+    assert(await returnControl.evaluate(node => document.activeElement === node));
+    const expectedTags = await page.locator('.cast-result .plate-rule-tag').evaluateAll(tags =>
+      tags.map(tag => tag.getAttribute('aria-label'))
+    );
 
     await click('#tabbtn-ai');
     await click('#interpretBtn');
@@ -299,6 +355,19 @@ async function drive(browser, engine, width, theme) {
     await show('.reading-conclusion');
     await openDetails('.reading-body > details, #readingRegistration');
     await capture('16-ai-evidence', '#ai', '.reading-body details > summary');
+    if (width >= 960) {
+      const cited = page.locator('.reading-line-chip[data-line="1"]').first();
+      await cited.press('Enter');
+      assert.equal(await cited.getAttribute('aria-pressed'), 'true');
+      await returnControl.click();
+      await page.locator('#plateWrap .plate-rule-close').press('Escape');
+      assert.equal(await returnControl.getAttribute('aria-expanded'), 'false');
+      assert(await returnControl.evaluate(node => document.activeElement === node));
+      assert.equal(await cited.getAttribute('aria-pressed'), 'true', 'closing the rule leaves the reading reference pinned');
+      assert.equal(await page.locator('.workbench-plate tbody > tr.is-linked-highlight td').first().textContent(), '1爻');
+      await cited.press('Escape');
+      assert.equal(await cited.getAttribute('aria-pressed'), 'false');
+    }
     await capture('17-ai-followup', '#ai', '#readingFollowArea');
     await page.locator('#readingFollow').fill('试做时应该先观察什么？');
     await click('#readingFollowApi');
@@ -309,6 +378,20 @@ async function drive(browser, engine, width, theme) {
     await show('.history-item-head');
     await page.locator('.history-item-head').first().click();
     await capture('19-journal-record', '#journalDialog', '.history-turn-assistant');
+    assert.equal(await page.locator('#journalDialog .plate-rules').count(), 0);
+    await click('#journalDialog .history-plate > summary');
+    const historyRule = page.locator('#journalDialog').getByRole('button', { name: '第 2 爻 月破', exact: true });
+    if (width <= 640) await historyRule.tap();
+    else await historyRule.click();
+    assert.deepEqual(await page.locator('#journalDialog .plate-rule-tag').evaluateAll(tags =>
+      tags.map(tag => tag.getAttribute('aria-label'))
+    ), expectedTags);
+    await capture('19b-journal-plate-rule', '#journalDialog', '#journalDialog .plate-rule-explainer');
+    assert.match(await page.locator('#journalDialog .plate-rule-excerpt p').textContent(), /月建沖之爲月破/);
+    await page.keyboard.press('Escape');
+    assert(await page.locator('#journalDialog').isVisible());
+    assert(await historyRule.evaluate(node => document.activeElement === node));
+    assert.equal(await historyRule.getAttribute('aria-expanded'), 'false');
     await openDetails('.history-stats, #journalBackup, #registrationLibrary');
     await capture('20-journal-tools', '#journalDialog', '#journalBackup > summary');
     await capture('21-journal-registration', '#journalDialog', '#registrationLibrary > summary');
@@ -352,6 +435,10 @@ async function drive(browser, engine, width, theme) {
     await capture('31-learn-guide-expanded', '#guide', '#guide .disclosure-trigger');
     await openAppHelp(page);
     await capture('32-help', '#onboardOverlay', '#onboardCloseBtn');
+    assert.equal(await page.locator('#onboardVerification').evaluate(node => node.open), false);
+    await click('#onboardVerification > summary');
+    assert.match(await page.locator('#onboardVerification').textContent(), /八宫纳甲.*1,200.*模型/s);
+    await capture('32a-help-verification', '#onboardOverlay', '#onboardVerification > summary');
     await openDetails('#onboardScroll details');
     await capture('32b-help-expanded', '#onboardOverlay', '#onboardCloseBtn');
     await click('#onboardCloseBtn');
@@ -412,6 +499,6 @@ try {
   }
 } finally { await new Promise(resolve => server.httpServer.close(resolve)); }
 const failures = report.filter(state => state.issues.length);
-await fs.writeFile(`${output}/report.json`, JSON.stringify({states: report.length, failures, report}, null, 2));
+await fs.writeFile(`${output}/report.json`, JSON.stringify({states: report.length, accents, failures, report}, null, 2));
 console.log(`${report.length} captured states, ${failures.length} states flagged. ${output}/report.json`);
 if (failures.length) process.exitCode = 1;

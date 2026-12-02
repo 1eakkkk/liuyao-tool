@@ -1,6 +1,6 @@
 import { setAccordion } from './disclosure.js';
 import {renderRegistrationLibrary} from './judgment-registration.js';
-import { toLegacyCast } from '../core/normalize.js';
+import { normalizeLegacyCast, toLegacyCast } from '../core/normalize.js';
 import {upgradeOverviewText} from '../core/overview.js';
 import { buildGuaDiagramHtml, structLineToDiagram } from './plate-markup.js';
 import { spiritDotHtml, boldDateHtml, boldPillarsHtml, formatTime, escapeHtml } from './helpers.js';
@@ -11,6 +11,7 @@ import { buildDateDisplayText } from '../core/ganzhi.js';
 import { feedbackHtml } from './outcome-feedback.js';
 import { loadFeedback } from '../storage/outcome-feedback.js';
 import {isUnavailableHistoryReply} from './history-scope.js';
+import { mountPlateRules } from './plate-rule-view.js';
 
 let historySearchInput = null;
 let historySearchCount = null;
@@ -102,6 +103,22 @@ function historyGroupLabel(ts, now = new Date()){
   return recordDay >= monday && recordDay < today ? '本周' : '更早';
 }
 
+function mountHistoryRulesOnOpen(details, snapshot) {
+  function onOpen() {
+    if (!details.open) return;
+    details.removeEventListener('toggle', onOpen);
+    let cast;
+    try { cast = normalizeLegacyCast(snapshot); } catch { return; }
+    const root = details.querySelector('.history-cast');
+    mountPlateRules(cast, {
+      root,
+      summary: root.querySelector('.gua-diagram') ?? root.firstElementChild,
+      lines: root.querySelector('.history-cast-lines'),
+    });
+  }
+  details.addEventListener('toggle', onOpen);
+  onOpen();
+}
 
 // 每条历史记录是一整次摇卦对应的会话（首次解读+若干次追问都在同一条里），不是每次AI调用一条平铺记录。
 // 旧版本存的是扁平记录（question/text字段，没有turns），historyTurnsOf已经做了兼容读取，这里不用管新旧格式。
@@ -204,7 +221,7 @@ function renderHistory(){
     </div>
   `;
   }).join('');
-  for (const item of historyList.querySelectorAll('.history-item')) {
+  for (const [index, item] of [...historyList.querySelectorAll('.history-item')].entries()) {
     const view = views.get(item.dataset.id);
     if (view) {
       item.classList.toggle('expanded', view.expanded);
@@ -226,6 +243,8 @@ function renderHistory(){
         : focusAction ? [...item.querySelectorAll('[data-action]')].find(n => n.dataset.action === focusAction) : item.querySelector('.history-item-body');
       target?.focus({preventScroll: true});
     }
+    const plate = item.querySelector('.history-plate');
+    if (plate) mountHistoryRulesOnOpen(plate, list[index].cast);
   }
   renderStats();
   renderRegistrationLibrary();

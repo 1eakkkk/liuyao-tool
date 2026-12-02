@@ -13,6 +13,15 @@ import { state } from '../app/state.js';
 import { buildCanonicalCast, toLegacyCast, toPlateLineData, normalizeLegacyCast } from '../core/normalize.js';
 import { buildDateDisplayText } from '../core/ganzhi.js';
 import { rememberPlateTime } from './plate-share.js';
+import { mountPlateRules } from './plate-rule-view.js';
+
+function renderPlateRules(cast) {
+  mountPlateRules(cast, {
+    root: plateWrap.closest('.cast-result'),
+    summary: document.getElementById('castDiagram').lastElementChild,
+    lines: plateWrap.querySelector('.plate-cards'),
+  });
+}
 
 
 // 常驻显示"10分钟窗口内还能摇几次"，不用等点击被拦下才知道有这个限制。
@@ -121,6 +130,7 @@ function renderPlate(lines, source='system', sharedTime = null){
   // 应期换算只关心日历上的哪一天，跟起卦具体几点几分无关；overallTrendText是这次新增的
   // "证据速览"摘要，见上方注释，不判定吉凶，只给月令旺衰/回头生克/世应生克的收敛度参考）
   castStore.canonical = canonical;
+  renderPlateRules(canonical);
   if (sharedTime || (daySelectionMode !== 'manual' && canonical.calendar.hour_ganzhi !== '未指定')) {
     rememberPlateTime(canonical, sharedTime ?? { timestamp: calendar.now.getTime(), offset: -calendar.now.getTimezoneOffset() });
   }
@@ -227,6 +237,7 @@ function renderPlateFromCastData(castData, question, castTime){
   replayFadeIn(plateWrap);
 
   castStore.canonical = priorCanonical ?? normalizeLegacyCast(castData, { question, createdAt: castTime || Date.now() });
+  renderPlateRules(castStore.canonical);
   renderFactCheckPanel(document.getElementById('factCheckPanel'), castStore.canonical);
   castStore.question = question || '';
   castStore.time = castTime || Date.now();

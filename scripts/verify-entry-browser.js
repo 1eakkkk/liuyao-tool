@@ -127,6 +127,16 @@ async function verifySharedPlate(browser, base, engine) {
     assert(await receiver.locator('#caster').isVisible());
     assert(await receiver.locator('#plateSharedNotice').isVisible());
     assert.equal(await receiver.locator('#plateWrap').textContent(), originalPlate);
+    const tags = page => page.locator('.cast-result .plate-rule-tag').evaluateAll(nodes =>
+      nodes.map(node => node.getAttribute('aria-label'))
+    );
+    assert.deepEqual(await tags(receiver), await tags(sender));
+    const sharedRule = receiver.locator('#castDiagram [data-plate-rule=wandering]');
+    await sharedRule.press('Enter');
+    assert.match(await receiver.locator('#castDiagram .plate-rule-fact').textContent(), /泽风大过是震宫的第七卦/);
+    await receiver.locator('#castDiagram .plate-rule-close').click();
+    assert.equal(await sharedRule.getAttribute('aria-expanded'), 'false');
+    assert(await sharedRule.evaluate(node => document.activeElement === node));
     assert.equal(await receiver.locator('#castQuestionInput').inputValue(), '');
     const quotaMessage = '10 分钟内已起 3 卦，约 10 分钟后可再起';
     assert.equal(await receiver.locator('#castQuotaHint').textContent(), quotaMessage);
