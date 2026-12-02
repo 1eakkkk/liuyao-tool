@@ -32,6 +32,12 @@ function appendHistory(record){
 // 还剩几条，是真正意义上"从第一次用到现在"的总额。
 const LS_KEY_LIFETIME_STATS = 'liuyao_lifetime_stats';
 
+function summarizeHistoryUsage(list){
+  return list.reduce(({cost, tokens}, record) => ({
+    cost: cost + (record.costYuan || 0), tokens: tokens + (record.totalTokens || 0),
+  }), {cost:0, tokens:0});
+}
+
 function loadLifetimeStats(){
   try{
     const raw = JSON.parse(safeGetItem(LS_KEY_LIFETIME_STATS) || 'null');
@@ -44,10 +50,7 @@ function loadLifetimeStats(){
   // 显得"明明有历史记录，顶部却是0"。之后每次新解读走 addLifetimeUsage() 正常往上加，
   // 不会重复计入这次补算的部分。
   try{
-    const hist = loadHistory();
-    let cost = 0, tokens = 0;
-    hist.forEach(r=>{ cost += (r.costYuan||0); tokens += (r.totalTokens||0); });
-    const seeded = { cost, tokens };
+    const seeded = summarizeHistoryUsage(loadHistory());
     safeSetItem(LS_KEY_LIFETIME_STATS, JSON.stringify(seeded));
     return seeded;
   }catch(e){}
@@ -108,4 +111,4 @@ function buildHistoryCastSnapshot(castData){
   };
 }
 
-export { LS_KEY_HISTORY, HISTORY_MAX, loadHistory, saveHistory, appendHistory, LS_KEY_LIFETIME_STATS, loadLifetimeStats, addLifetimeUsage, clearLifetimeStats, historyTurnsOf, buildHistoryCastSnapshot };
+export { LS_KEY_HISTORY, HISTORY_MAX, loadHistory, saveHistory, appendHistory, LS_KEY_LIFETIME_STATS, loadLifetimeStats, addLifetimeUsage, clearLifetimeStats, summarizeHistoryUsage, historyTurnsOf, buildHistoryCastSnapshot };

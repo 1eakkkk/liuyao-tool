@@ -4,6 +4,11 @@ import { hashOutput } from '../ai/output/context.js';
 
 export const FEEDBACK_KEY = 'liuyao_outcome_feedback_v1';
 export const OUTCOMES = { pending: '尚未发生', matches: '大体符合', partial: '部分符合', differs: '不符合', unclear: '无法判断' };
+export const SNAPSHOT_CAST_FIELDS = ['ganzhi','yearGanzhi','monthGanzhi','hourGanzhi','fourPillarsText','kongText','dateText','palaceText',
+  'lowerUpperText','dayKongText','guaName','bianGuaName','source','rulesVersion','coinConvention',
+  'castAnchorY','castAnchorM','castAnchorD','overallTrendText'];
+export const SNAPSHOT_LINE_FIELDS = ['爻位','六亲','六神','纳甲','五行','状态','是否动爻','是否世爻','是否应爻','是否空亡',
+  '变纳甲','变五行','变六亲','伏神六亲','伏神纳甲','伏神五行','月令','日辰关系','回头','进退神','伏神与飞神关系'];
 
 function snapshotCast(raw) {
   try {
@@ -11,12 +16,7 @@ function snapshotCast(raw) {
     if (!cast) return null;
     const scalar = (obj, keys) => Object.fromEntries(keys.filter(k =>
       obj[k] === null || ['string', 'number', 'boolean'].includes(typeof obj[k])).map(k => [k, obj[k]]));
-    const fields = ['ganzhi','yearGanzhi','monthGanzhi','hourGanzhi','fourPillarsText','kongText','dateText','palaceText',
-      'lowerUpperText','dayKongText','guaName','bianGuaName','source','rulesVersion','coinConvention',
-      'castAnchorY','castAnchorM','castAnchorD','overallTrendText'];
-    const lineFields = ['爻位','六亲','六神','纳甲','五行','状态','是否动爻','是否世爻','是否应爻','是否空亡',
-      '变纳甲','变五行','变六亲','伏神六亲','伏神纳甲','伏神五行','月令','日辰关系','回头','进退神','伏神与飞神关系'];
-    return { ...scalar(cast, fields), lines: cast.lines.map(line => scalar(line, lineFields)) };
+    return { ...scalar(cast, SNAPSHOT_CAST_FIELDS), lines: cast.lines.map(line => scalar(line, SNAPSHOT_LINE_FIELDS)) };
   }
   catch { return null; } // Legacy incomplete plates must not block reading or recording the answer.
 }

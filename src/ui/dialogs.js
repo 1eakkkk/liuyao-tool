@@ -3,22 +3,14 @@ import { updateSegThumb } from './segments.js';
 import { state } from '../app/state.js';
 
 
-let toastTimer;
+let toastTimer, activeToast;
 
 function showToast(message, type = 'info', duration = 3200){
-  // Native modal dialogs render above page-level toasts; keep feedback in that layer.
-  const settings = document.getElementById('aiSettings');
-  const feedback = document.getElementById('settingsFeedback');
-  if (settings?.open && feedback) {
-    feedback.textContent = message;
-    feedback.dataset.type = type;
-    return;
-  }
-  const journalFeedback=document.getElementById('journalFeedback');
-  if(document.getElementById('journalDialog')?.open && journalFeedback){
-    journalFeedback.textContent=message;journalFeedback.dataset.type=type;return;
-  }
-  const toast = toastWrap.firstElementChild;
+  // Keep the toast inside the native modal's top layer while a sheet is open.
+  const toast = document.querySelector('#aiSettings[open] #settingsFeedback, #journalDialog[open] #journalFeedback') ||
+    toastWrap.firstElementChild;
+  if (activeToast !== toast) activeToast?.classList.remove('show');
+  activeToast = toast;
   toast.textContent = message;
   toast.dataset.type = type;
   toast.classList.add('show');

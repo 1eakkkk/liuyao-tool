@@ -17,6 +17,7 @@ import { renderCastCalendarSummary, renderCastQuota, renderPlate, renderPlateFro
 import { resetConversation, updateHistorySession } from '../app/conversation.js';
 import { renderStats, renderHistory } from '../ui/history-view.js';
 import { bindFeedback } from '../ui/outcome-feedback.js';
+import { bindJournalBackup } from '../ui/journal-backup.js';
 import { tabButtons, switchTab } from '../ui/navigation.js';
 import { workbenchOpen, focusWorkbenchPlate } from '../ui/workbench.js';
 import { renderConversation, finishLiveFailure, withThinkingIndicator, renderLive, hidePromptExportBoxes, showStopBtn, hideStopBtn, showPromptOutput } from '../ui/ai-view.js';
@@ -44,6 +45,7 @@ import { BAGUA, WX, JIAZI60 } from '../core/constants.js';
 export function initializeApp(){
   configureStorageNotifications(showToast);
   bindFeedback(historyList, renderHistory, showToast);
+  bindJournalBackup(renderHistory);
   configureQuotaNotifications(renderCastQuota);
 /* ==================================================================
   ③ 逻辑区目录（按出现顺序，各节都有同款横幅注释可搜索跳转）：
@@ -311,6 +313,7 @@ castModeToggle.addEventListener('click', (e)=>{
   if (!manual) {
     modeSettings.open = false;
     modeSummary.focus({ preventScroll: true });
+    if (plateWrap.querySelector('.manual-preview-partial, .manual-preview-complete')) plateWrap.innerHTML = emptyPlateMarkup;
   }
   // 切到"线下摇卦"时顺手刷新一次预览——但只在右边此刻还没有一份"摇卦/生成排盘"摇出来的
   // 真实结果时才刷（判断依据：.plate下唯一的子元素还是最初的占位提示文字，或者就是
@@ -518,7 +521,7 @@ historyList.addEventListener('click', async (e)=>{
     setAccordion(item.querySelector('.history-fold'), item.classList.contains('expanded'));
   }else if(actionEl.dataset.action === 'delete'){
     actionEl.focus({preventScroll:true});
-    if(!(await showConfirm('删除这条解读记录？删除后无法恢复。已保存的判断登记与结果反馈会保留，可在历史顶部导出。',{title:'删除记录',okText:'删除',cancelText:'保留'}))) return;
+    if(!(await showConfirm('删除这条解读记录？删除后无法恢复。已保存的判断登记与结果反馈会保留，可在「判断登记」中导出。',{title:'删除记录',okText:'删除',cancelText:'保留'}))) return;
     const list = loadHistory().filter(r => String(r.id) !== id);
     if(!saveHistory(list)){showToast('删除失败，请稍后再试','error');return;}
     document.dispatchEvent(new CustomEvent('history:deleted',{detail:{id}}));
@@ -530,7 +533,7 @@ historyList.addEventListener('click', async (e)=>{
 clearHistoryBtn.addEventListener('click', async ()=>{
   if(!loadHistory().length) return;
   clearHistoryBtn.focus({preventScroll:true});
-  const ok = await showConfirm('确定清空全部历史记录和累计统计吗？此操作不可撤销。已保存的判断登记与结果反馈会保留，可在历史顶部导出。', {
+  const ok = await showConfirm('确定清空全部历史记录和累计统计吗？此操作不可撤销。已保存的判断登记与结果反馈会保留，可在「判断登记」中导出。', {
     title: '清空历史记录', okText: '清空', cancelText: '取消'
   });
   if(!ok) return;

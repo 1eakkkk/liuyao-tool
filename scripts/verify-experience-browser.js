@@ -76,6 +76,11 @@ try {
         return style.backgroundColor==='rgba(0, 0, 0, 0)' && style.boxShadow==='none';
       }),'Deleting a single record uses an unfilled text action',width);
     }
+    await page.locator('#aiHistorySearch').fill('学习计划');
+    await page.locator('#closeJournalBtn').click();
+    await journal.waitFor({state:'hidden'});
+    await page.locator('#openJournalBtn').click();
+    check(await page.locator('#aiHistorySearch').inputValue()==='学习计划','Journal preserves a search while records exist',width);
     const historyBefore=await page.evaluate(()=>localStorage.getItem('liuyao_interpret_history'));
     const confirmation=page.locator('#confirmOverlay');
     await page.locator('#clearHistoryBtn').click();
@@ -102,7 +107,8 @@ try {
     check(await journalFeedback.isVisible()&&(await journalFeedback.textContent()).includes('历史记录已清空'),'Clear-history success feedback is visible inside the journal',width);
     check(await journal.isVisible(),'Confirmed clear keeps the journal available',width);
     await screenshot('journal-feedback');
-    await page.locator('#aiHistorySearch').fill('学习计划');
+    check(await page.locator('#aiHistorySearch').isHidden()&&await page.locator('#clearHistoryBtn').isHidden(),'Empty journal hides search and clear-history actions',width);
+    check(await activeId()!=='clearHistoryBtn','Clearing history moves focus away from the hidden action',width);
     await page.keyboard.press('Escape');
     await journal.waitFor({state:'hidden'});
     check(await activeId()==='openJournalBtn','Escape returns focus to global journal trigger',width);
@@ -143,7 +149,7 @@ try {
     check(await page.locator('#basics').isVisible(),'Learning navigation opens selected page',width);
     check(!await learning.evaluate(node=>node.open),'Learning menu closes after selection',width);
     await page.locator('#openJournalBtn').click();
-    check(await page.locator('#aiHistorySearch').inputValue()==='学习计划','Journal preserves search between visits',width);
+    check(await page.locator('#aiHistorySearch').isHidden()&&await activeId()==='closeJournalBtn','Reopening an empty journal places focus on the close button',width);
     await page.locator('#closeJournalBtn').click();
     await journal.waitFor({state:'hidden'});
     check(await page.locator('#basics').isVisible(),'Journal leaves selected learning page intact',width);

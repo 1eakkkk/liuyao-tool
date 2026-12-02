@@ -30,6 +30,10 @@ jobs:
       - run: npm run test:browser:reading
       - run: npm run test:browser:interface
       - run: npx playwright install webkit
+      - name: Verify journal backup in Chromium and WebKit
+        run: npm run test:browser:journal-backup
+      - name: Verify visual states in Chromium and WebKit
+        run: npm run test:browser:visual
       - name: Verify structured reading in WebKit
         run: npm run test:browser:reading
         env:

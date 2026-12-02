@@ -74,7 +74,7 @@ export function initializeExperience() {
     openButton.setAttribute('aria-expanded','true');
     sheet.open();
     document.getElementById('journalFeedback').textContent='';
-    const focusTarget=journalScroll>0 || isBottomSheet() ? closeButton : search;
+    const focusTarget=journalScroll>0 || isBottomSheet() || !search.getClientRects().length ? closeButton : search;
     focusTarget.focus({preventScroll:true});
     restoreJournalView();
   }

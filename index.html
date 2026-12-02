@@ -160,17 +160,20 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
     <div class="block-collapse-body">
     <p class="desc">木火土金水五者循环相生，隔位相克。点击任意一个字，看它生谁、被谁生、克谁、被谁克 —— 这是判断爻位旺衰、六亲关系的根基。</p>
     <div class="wuxing-wrap">
-      <svg class="wuxing-svg" id="wuxingSvg" viewBox="0 0 280 280">
+      <svg class="wuxing-svg" id="wuxingSvg" viewBox="0 0 280 280" role="group" aria-label="五行生克示意图">
         <defs>
-          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0,0 L10,5 L0,10 z" fill="#544a2e"/>
+          <marker id="wxShengArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--wx-sheng)"/>
+          </marker>
+          <marker id="wxKeArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--accent-terra)"/>
           </marker>
         </defs>
       </svg>
       <div class="wx-legend">
-        <div class="row" id="wxInfo"><b>点击一个五行</b> 查看它的生克关系</div>
-        <div class="row" style="border-left-color:var(--jade)">绿线 = 相生（滋养）</div>
-        <div class="row" style="border-left-color:var(--vermilion-bright)">红线 = 相克（制约）</div>
+        <div class="row" id="wxInfo" aria-live="polite"><b>点击一个五行</b> 查看它的生克关系</div>
+        <div class="row wx-key wx-key-sheng">绿线 = 相生（滋养）</div>
+        <div class="row wx-key wx-key-ke">红线 = 相克（制约）</div>
       </div>
     </div>
   </div>
@@ -332,12 +335,12 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
     <h2>断卦要看什么</h2>
     <p class="desc">六爻是一套很成体系的推演方法，入门顺序大致是这样：</p>
     <ol class="guide-list">
-      <li><h4>装卦</h4><p>先把本卦六爻的纳甲干支、五行、六神都排出来 —— 也就是"起卦排盘"标签页做的事，这是所有后续判断的地基。</p></li>
-      <li><h4>定六亲</h4><p>把本宫五行和每一爻的纳甲五行对比，标出父母、兄弟、子孙、妻财、官鬼：生我者为父母，我生者为子孙，克我者为官鬼，我克者为妻财，同我者为兄弟。"起卦排盘"里已经按这套规则自动标好了，摇一卦对照着看最直观。</p></li>
-      <li><h4>找用神</h4><p>根据所问之事确定这一卦要重点盯住哪个六亲，下面有一张速查表。</p></li>
-      <li><h4>看世应</h4><p>世爻代表求测人自己，应爻代表对方或所问之事，世应生克决定关系的走向，排盘表里已标出。</p></li>
-      <li><h4>论旺衰</h4><p>用神在当令（当季）是旺是衰，日辰对它是生是克是合是冲，是判断吉凶的核心手法，下面也有速查表。</p></li>
-      <li><h4>看变爻与空亡</h4><p>老阳、老阴会"变"，本卦是当下，变卦是走向；爻逢空亡则暂时"不起作用"，出空、冲空之时才应验，这两点排盘表里也已标出。</p></li>
+      <li><h3>装卦</h3><p>先把本卦六爻的纳甲干支、五行、六神都排出来 —— 也就是"起卦排盘"标签页做的事，这是所有后续判断的地基。</p></li>
+      <li><h3>定六亲</h3><p>把本宫五行和每一爻的纳甲五行对比，标出父母、兄弟、子孙、妻财、官鬼：生我者为父母，我生者为子孙，克我者为官鬼，我克者为妻财，同我者为兄弟。"起卦排盘"里已经按这套规则自动标好了，摇一卦对照着看最直观。</p></li>
+      <li><h3>找用神</h3><p>根据所问之事确定这一卦要重点盯住哪个六亲，下面有一张速查表。</p></li>
+      <li><h3>看世应</h3><p>世爻代表求测人自己，应爻代表对方或所问之事，世应生克决定关系的走向，排盘表里已标出。</p></li>
+      <li><h3>论旺衰</h3><p>用神在当令（当季）是旺是衰，日辰对它是生是克是合是冲，是判断吉凶的核心手法，下面也有速查表。</p></li>
+      <li><h3>看变爻与空亡</h3><p>老阳、老阴会"变"，本卦是当下，变卦是走向；爻逢空亡则暂时"不起作用"，出空、冲空之时才应验，这两点排盘表里也已标出。</p></li>
     </ol>
   </section>
 
@@ -365,8 +368,8 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
     <h2>旺相休囚死（按月令）</h2>
     <div class="block-collapse-body">
     <p class="desc">用神的五行在当前月份是旺是衰，看这张表就知道大方向。旺、相为得力；休、囚、死为不得力，需要日辰再生扶才行。</p>
-    <div class="scroll-hint">← 左右滑动查看完整表格 →</div>
-    <div class="ref-scroll"><table class="ref ref-wide ref-cards">
+    <div class="scroll-hint" hidden>← 左右滑动查看完整表格 →</div>
+    <table class="ref ref-wide ref-cards">
       <thead><tr><th>月令</th><th>旺</th><th>相</th><th>休</th><th>囚</th><th>死</th></tr></thead>
       <tbody>
         <tr><td data-th="月令">春（寅卯月）</td><td data-th="旺">木</td><td data-th="相">火</td><td data-th="休">水</td><td data-th="囚">金</td><td data-th="死">土</td></tr>
@@ -375,7 +378,7 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
         <tr><td data-th="月令">冬（亥子月）</td><td data-th="旺">水</td><td data-th="相">木</td><td data-th="休">金</td><td data-th="囚">土</td><td data-th="死">火</td></tr>
         <tr><td data-th="月令">四季月（辰戌丑未月）</td><td data-th="旺">土</td><td data-th="相">金</td><td data-th="休">火</td><td data-th="囚">木</td><td data-th="死">水</td></tr>
       </tbody>
-    </table></div>
+    </table>
     </div>
   </section>
 
@@ -570,7 +573,7 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
         <div id="readingExportArea" class="reading-card export-card" hidden>
           <label for="readingPrompt">复制提示词给外部 AI</label>
           <textarea id="readingPrompt" readonly rows="6"></textarea>
-          <div class="ai-row"><button id="readingCopyPrompt" class="ai-btn ghost">复制结构化提示词</button><button id="readingCancelExport" class="ai-btn ghost">取消本轮导出</button></div>
+          <div class="ai-row reading-export-actions"><button id="readingCopyPrompt" class="ai-btn ghost">复制提示词</button><button id="readingCancelExport" class="ai-btn ghost">取消本轮导出</button></div>
           <label for="readingPaste">贴回外部回复</label>
           <textarea id="readingPaste" maxlength="64001" rows="5" placeholder="粘贴完整 JSON 回复；无需自行整理或修改"></textarea>
           <label><input type="checkbox" id="readingComplete"> 我已复制外部 AI 的完整回复</label>
@@ -747,21 +750,27 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
 
   </details>
 </div>
-  <p id="settingsFeedback" class="settings-feedback" role="status" aria-live="polite"></p>
+  <p id="settingsFeedback" class="toast-pill drawer-toast" role="status" aria-live="polite"></p>
 </dialog>
 
-<dialog id="journalDialog" class="journal-dialog drawer-panel" aria-labelledby="journalTitle"><div class="sheet-grip drawer-grabber" aria-hidden="true"></div><header class="journal-header drawer-header"><div><h2 id="journalTitle">我的卦簿</h2></div><button type="button" id="closeJournalBtn" class="settings-close" aria-label="关闭卦簿">✕</button></header><p class="journal-feedback" id="journalFeedback" role="status" aria-live="polite"></p><div class="journal-body drawer-body">      <div class="history-panel" id="historyPanel">
+<dialog id="journalDialog" class="journal-dialog drawer-panel" aria-labelledby="journalTitle">
+  <div class="sheet-grip drawer-grabber" aria-hidden="true"></div>
+  <header class="journal-header drawer-header">
+    <h2 id="journalTitle">我的卦簿</h2>
+    <button type="button" id="closeJournalBtn" class="settings-close" aria-label="关闭卦簿">✕</button>
+  </header>
+  <div class="journal-body drawer-body">
+      <div class="history-panel" id="historyPanel">
         <div class="history-heading"><h3>问卦记录</h3><span>保存在当前浏览器</span></div>
-        <label class="visually-hidden" for="aiHistorySearch">查找问过的事</label>
-        <div class="history-search">
+        <div class="history-search" hidden>
+          <label class="visually-hidden" for="aiHistorySearch">查找问过的事</label>
           <input type="search" class="search-input-well" id="aiHistorySearch" placeholder="输入问题关键词" autocomplete="off">
           <output id="aiHistorySearchCount" aria-live="polite"></output>
         </div>
-        <div class="history-toolbar">
+        <div class="history-toolbar" hidden>
           <span class="ai-status">共 <span id="historyCount">0</span> 条 · 仅存当前浏览器</span>
-          <button class="ai-btn pill-action-btn" id="exportFeedbackBtn">导出登记与反馈</button>
         </div>
-        <details class="history-stats"><summary>累计用量</summary><div class="ai-stats" id="aiStats"></div></details>
+        <details class="history-stats" hidden><summary>累计用量</summary><div class="ai-stats" id="aiStats"></div></details>
         <div class="history-empty" id="historyEmpty">
           <svg class="history-empty-icon" viewBox="0 0 64 64" aria-hidden="true">
             <circle cx="32" cy="32" r="27"/>
@@ -769,12 +778,41 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
             <circle class="eye" cx="32" cy="18.5" r="3"/>
             <circle class="eye" cx="32" cy="45.5" r="3"/>
           </svg>
-          <div>还没有解读记录</div>
+          <strong>还没有问卦记录</strong>
+          <p>完成解读后会在这里显示，已有备份也可以从下方恢复。</p>
         </div>
-        <div class="history-list" id="historyList"></div>
+        <details class="journal-backup" id="journalBackup">
+          <summary>备份与恢复</summary>
+          <div class="journal-backup-content">
+            <p class="hint">问题、回答和备注会原样写入明文备份，请妥善保管文件。</p>
+            <div class="journal-backup-actions">
+              <button type="button" class="ai-btn ghost" id="exportJournalBackupBtn">导出卦簿 JSON</button>
+              <input type="file" id="journalBackupFile" accept=".json,application/json" hidden>
+              <button type="button" class="ai-btn ghost" id="chooseJournalBackupBtn">选择备份文件</button>
+            </div>
+            <output id="journalBackupFileName" for="journalBackupFile" aria-live="polite"></output>
+            <p id="journalBackupStatus" role="status"></p>
+            <button type="button" class="ai-btn ghost" id="openLegacyRegistrationImportBtn" hidden>前往判断登记导入</button>
+            <div class="journal-backup-preview" id="journalBackupPreview" hidden>
+              <h3>合并预览</h3>
+              <ul id="journalBackupCounts"></ul>
+              <p id="journalBackupLimit" class="journal-backup-warning" hidden></p>
+              <p class="hint">恢复备份不认证文件中的时间或预测真实性。</p>
+              <div class="journal-backup-actions">
+                <button type="button" class="ai-btn" id="confirmJournalBackupBtn">确认合并</button>
+                <button type="button" class="ai-btn ghost" id="cancelJournalBackupBtn">取消</button>
+              </div>
+            </div>
+          </div>
+        </details>
+        <div class="history-list" id="historyList" hidden></div>
         <details class="history-feedback registration-library" id="registrationLibrary">
-          <summary>判断登记 <span id="registrationCount">0</span></summary>
+          <summary><span class="registration-summary-label">判断登记 <span id="registrationCount">0</span></span></summary>
           <div id="registrationRecords"></div>
+          <div class="registration-export">
+            <p class="hint" id="registrationExportHint">导出的文件仅包含判断登记与实际结果。</p>
+            <button type="button" class="ai-btn ghost" id="exportFeedbackBtn" aria-describedby="registrationExportHint">导出登记与反馈</button>
+          </div>
           <details class="registration-import">
             <summary>导入与规则说明</summary>
             <p class="hint">仅合并判断登记和登记结果。备份中的时间与预测未经核实。</p>
@@ -787,10 +825,11 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
             <button type="button" class="ai-btn" id="registrationImportConfirm" hidden>确认合并导入</button>
           </details>
         </details>
-        <div class="journal-management"><button class="ai-btn ghost quiet danger" id="clearHistoryBtn">清空历史</button></div>
+        <div class="journal-management" hidden><button class="ai-btn ghost quiet danger" id="clearHistoryBtn">清空历史</button></div>
       </div>
-
-</div></dialog>
+  </div>
+  <p id="journalFeedback" class="toast-pill drawer-toast" role="status" aria-live="polite"></p>
+</dialog>
 
 <script src="./vendor/cannon.js"></script>
 <script type="module" src="./src/main.js"></script>

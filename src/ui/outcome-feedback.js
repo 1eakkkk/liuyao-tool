@@ -1,6 +1,6 @@
 import { feedbackSnapshot, loadFeedback, saveFeedback, feedbackExport, OUTCOMES } from '../storage/outcome-feedback.js';
 import { loadHistory } from '../storage/history.js';
-import { escapeHtml } from './helpers.js';
+import { downloadJson, escapeHtml } from './helpers.js';
 import {registrationHtml,bindRegistrations,bindRegistrationLibrary} from './judgment-registration.js';
 import {loadRegistrations,registrationExport,verifyRegistration} from '../storage/judgment-registration.js';
 
@@ -25,9 +25,7 @@ export function feedbackHtml(record, data = loadFeedback()) {
 
 export function bindFeedback(list, render, toast) {
   function download(value) {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }));
-    const link = document.createElement('a'); link.href = url; link.download = '六爻-回答与结果反馈.json';
-    link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadJson(JSON.stringify(value, null, 2), '六爻-回答与结果反馈.json');
   }
   bindRegistrations(list,loadHistory,render,toast,download);
   bindRegistrationLibrary(loadHistory,render,toast,download);

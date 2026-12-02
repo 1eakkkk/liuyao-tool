@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { preview } from 'vite';
+import { browserEngines, launchBrowser } from './browser-test-launch.js';
+import { journalFixture } from '../tests/fixtures/journal-backup.js';
+import { registrationExport, REGISTRATION_KEY } from '../src/storage/judgment-registration.js';
+import { FEEDBACK_KEY } from '../src/storage/outcome-feedback.js';
+import { HISTORY_MAX, LS_KEY_HISTORY, LS_KEY_LIFETIME_STATS } from '../src/storage/history.js';
+import { LS_KEY_CAST_LOG } from '../src/storage/cast-log.js';
+
+const server = await preview({preview: {host: '127.0.0.1', port: 4387, strictPort: true}});
+const target = server.resolvedUrls.local[0], origin = new URL(target).origin;
+const output = 'test-results/journal-backup';
+const fixture = await journalFixture();
+const apiKey = 'liuyao_deepseek_api_key', providerKey = 'liuyao_ai_provider_v1';
+await fs.mkdir(output, {recursive: true});
+
+async function journal(browser, width, theme, stores = {}) {
+  const context = await browser.newContext({
+    viewport: {width, height: width > 600 ? 900 : 820}, hasTouch: width < 600,
+    reducedMotion: 'reduce', serviceWorkers: 'block',
+  });
+  const blocked = [], errors = [];
+  await context.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin && ['GET', 'HEAD'].includes(route.request().method())) return route.continue();
+    blocked.push(url.origin + url.pathname);
+    return route.abort();
+  });
+  await context.addInitScript(({theme, stores}) => {
+    localStorage.setItem('liuyao_onboarded', '1');
+    localStorage.setItem('liuyao_theme', theme);
+    for (const [key, raw] of Object.entries(stores)) localStorage.setItem(key, raw);
+  }, {theme, stores});
+  const page = await context.newPage();
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(target);
+  await page.locator('#openJournalBtn').click();
+  return {context, page, blocked, errors};
+}
+
+async function expectText(page, selector, text) {
+  await page.locator(selector).filter({hasText: text}).waitFor({state: 'visible'});
+}
+
+async function upload(page, text, name = 'liuyao-backup.json', selector = '#journalBackupFile') {
+  await page.locator(selector).setInputFiles({name, mimeType: 'application/json', buffer: Buffer.from(text)});
+}
+
+async function assertFits(page, selector) {
+  const fits = await page.locator(selector).evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    const dialog = element.closest('dialog').getBoundingClientRect();
+    const body = element.closest('.drawer-body');
+    return rect.left >= dialog.left && rect.right <= dialog.right &&
+      rect.top >= dialog.top && rect.bottom <= dialog.bottom && body.scrollWidth <= body.clientWidth + 1;
+  });
+  assert(fits, `${selector} fits the drawer and viewport`);
+}
+
+async function assertDrawerEdge(page, selector) {
+  assert(await page.locator(selector).evaluate(dialog => {
+    const style = getComputedStyle(dialog);
+    return style.borderStyle === 'none' && style.outlineStyle === 'none' && style.boxShadow !== 'none';
+  }), `${selector} uses a shadow with no frame or outline`);
+}
+
+async function verifyEmptyJournal(page, engine, theme) {
+  await assertDrawerEdge(page, '#journalDialog');
+  for (const selector of ['#aiHistorySearch', '#clearHistoryBtn', '.history-stats', '#exportFeedbackBtn']) {
+    assert(await page.locator(selector).isHidden(), `empty journal hides ${selector}`);
+  }
+  await expectText(page, '#historyEmpty', '还没有问卦记录');
+  await assertFits(page, '#journalBackup > summary');
+  await page.screenshot({path: `${output}/${engine}-empty-${theme}.png`});
+}
+
+async function verify(engine) {
+  const browser = await launchBrowser(engine, target);
+  const sessions = [];
+  try {
+    const sender = await journal(browser, 1280, 'light', {
+      ...fixture.stores, [apiKey]: 'synthetic-export-key', [providerKey]: '{"baseUrl":"https://synthetic.invalid/v1"}',
+      [LS_KEY_CAST_LOG]: '[123]',
+    });
+    sessions.push(sender);
+    await assertDrawerEdge(sender.page, '#journalDialog');
+    assert(await sender.page.locator('.history-stats').evaluate(details =>
+      !details.open && getComputedStyle(details.querySelector('.acc-plus')).transform === 'none'));
+    assert(await sender.page.evaluate(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      return ['.history-search', '.history-toolbar', '.history-stats', '#journalBackup'].every((selector, i, rows) =>
+        i === 0 || rect(selector).top - rect(rows[i - 1]).bottom >= 11.5);
+    }), 'search, record count and foldouts have distinct vertical spacing');
+    assert(await sender.page.locator('#registrationLibrary > summary').evaluate(summary => {
+      const label = summary.querySelector('.registration-summary-label');
+      const count = label.querySelector('#registrationCount');
+      const icon = summary.querySelector('.acc-plus');
+      return count.getBoundingClientRect().right < summary.getBoundingClientRect().left + summary.clientWidth / 2 &&
+        icon.getBoundingClientRect().left > label.getBoundingClientRect().right &&
+        summary.querySelectorAll('.acc-plus').length === 1;
+    }), 'registration count stays by the label, with a single right-side icon');
+    await sender.page.screenshot({path: `${output}/${engine}-with-records.png`});
+    const usage = sender.page.locator('.history-stats > summary');
+    await usage.click();
+    assert(await usage.locator('.acc-plus').evaluate(icon => getComputedStyle(icon).transform !== 'none'));
+    await usage.click();
+    await sender.page.locator('#journalBackup > summary').click();
+    await sender.page.screenshot({path: `${output}/${engine}-backup-expanded.png`});
+    const exporting = sender.page.waitForEvent('download');
+    await sender.page.locator('#exportJournalBackupBtn').click();
+    const download = await exporting;
+    assert.match(download.suggestedFilename(), /^liuyao-backup-\d{8}-\d{4}\.json$/);
+    const raw = await fs.readFile(await download.path(), 'utf8');
+    assert.doesNotMatch(raw, /synthetic|baseUrl|apiKey|cast_log/);
+    const file = JSON.parse(raw);
+    assert.deepEqual(Object.keys(file.data), ['history', 'registrations', 'feedback']);
+    await expectText(sender.page, '#journalBackupStatus', '已生成卦簿备份文件');
+    await sender.page.screenshot({path: `${output}/${engine}-desktop-export.png`});
+
+    const quota = JSON.stringify([Date.now() - 3000, Date.now() - 2000, Date.now() - 1000]);
+    const history = Array.from({length: HISTORY_MAX}, (_, i) => ({id: i, ts: i + 1, question: '已有的本机记录'}));
+    const local = {
+      [LS_KEY_HISTORY]: JSON.stringify(history), [LS_KEY_CAST_LOG]: quota,
+      [LS_KEY_LIFETIME_STATS]: '{"tokens":16,"cost":0.25}', [apiKey]: 'synthetic-receiver-key',
+    };
+    const receiver = await journal(browser, 390, 'dark', local);
+    sessions.push(receiver);
+    const page = receiver.page;
+    await page.locator('#journalBackup > summary').click();
+    const readStorage = key => page.evaluate(key => localStorage.getItem(key), key);
+    assert(await page.locator('#journalBackupFile').isHidden());
+    await upload(page, '{"broken":');
+    await expectText(page, '#journalBackupStatus', '无法读取这个 JSON 文件');
+    assert.equal(await readStorage(LS_KEY_HISTORY), local[LS_KEY_HISTORY]);
+    await upload(page, raw, `${'long-filename-'.repeat(12)}.json`);
+    await expectText(page, '#journalBackupCounts', '历史新增 1 条');
+    await expectText(page, '#journalBackupCounts', '判断登记新增 1 条');
+    await expectText(page, '#journalBackupCounts', '事后反馈新增 1 条');
+    await expectText(page, '#journalBackupLimit', '只保留最新 200 条');
+    const confirm = page.locator('#confirmJournalBackupBtn');
+    await confirm.scrollIntoViewIfNeeded();
+    await assertFits(page, '#confirmJournalBackupBtn');
+    await page.screenshot({path: `${output}/${engine}-390-dark-preview.png`});
+    assert.equal(await readStorage(FEEDBACK_KEY), null);
+    await page.locator('#cancelJournalBackupBtn').click();
+    assert.equal(await readStorage(LS_KEY_HISTORY), local[LS_KEY_HISTORY]);
+    await upload(page, raw);
+    await confirm.click();
+    await expectText(page, '#journalBackupStatus', '已合并 1 条历史、1 条判断登记、1 条实际结果、1 条事后反馈');
+    const restored = JSON.parse(await readStorage(LS_KEY_HISTORY));
+    assert.equal(restored.length, HISTORY_MAX);
+    const record = restored.at(-1);
+    assert.deepEqual(record.turns, fixture.record.turns);
+    assert.equal(record.cast.canonical.meta.cast_id, 'journal-test-cast');
+    assert.equal(JSON.parse(await readStorage(REGISTRATION_KEY)).entries[0].registrationHash, fixture.registration.registrationHash);
+    assert.equal(JSON.parse(await readStorage(FEEDBACK_KEY)).entries[0].note, fixture.feedback.note);
+    for (const key of [LS_KEY_CAST_LOG, LS_KEY_LIFETIME_STATS, apiKey]) assert.equal(await readStorage(key), local[key]);
+    await upload(page, raw);
+    await expectText(page, '#journalBackupStatus', '已存在 3 条');
+    assert(await page.locator('#journalBackupPreview').isHidden());
+
+    const narrow = await journal(browser, 320, 'light');
+    sessions.push(narrow);
+    const narrowPage = narrow.page;
+    await verifyEmptyJournal(narrowPage, engine, 'light');
+    const dark = await journal(browser, 390, 'dark');
+    sessions.push(dark);
+    await verifyEmptyJournal(dark.page, engine, 'dark');
+    await dark.page.locator('#journalBackup > summary').click();
+    await assertFits(dark.page, '#chooseJournalBackupBtn');
+    await dark.page.screenshot({path: `${output}/${engine}-390-dark-backup-expanded.png`});
+    await dark.page.locator('#closeJournalBtn').click();
+    await dark.page.locator('#openSettingsBtn').click();
+    await assertDrawerEdge(dark.page, '#aiSettings');
+    await dark.page.locator('#saveKeyBtn').click();
+    await expectText(dark.page, '#settingsFeedback', 'Key 不能为空');
+    assert(await dark.page.locator('#settingsFeedback').evaluate(toast => getComputedStyle(toast).position === 'absolute'));
+
+    await narrowPage.locator('#registrationLibrary > summary').click();
+    const measureContent = () => narrowPage.locator('.journal-body').evaluate(scroller => scroller.scrollHeight);
+    const initialHeight = await measureContent();
+    await narrowPage.locator('#exportFeedbackBtn').click();
+    await expectText(narrowPage, '#journalFeedback', '还没有保存的结果反馈或判断登记');
+    assert(await narrowPage.locator('#journalFeedback').evaluate(toast =>
+      getComputedStyle(toast).position === 'absolute' &&
+      toast.getBoundingClientRect().bottom <= toast.closest('dialog').getBoundingClientRect().bottom));
+    assert.equal(await measureContent(), initialHeight);
+    await narrowPage.locator('#registrationLibrary > summary').click();
+    await narrowPage.locator('#journalBackup > summary').click();
+    let emptyDownloads = 0;
+    narrowPage.on('download', () => emptyDownloads++);
+    await narrowPage.locator('#exportJournalBackupBtn').click();
+    await expectText(narrowPage, '#journalBackupStatus', '当前暂无可备份的记录');
+    const legacy = JSON.stringify(registrationExport(fixture.registration));
+    await upload(narrowPage, legacy, 'judgment.json');
+    await expectText(narrowPage, '#journalBackupStatus', '旧版判断登记备份');
+    await assertFits(narrowPage, '#openLegacyRegistrationImportBtn');
+    await narrowPage.screenshot({path: `${output}/${engine}-320-legacy.png`});
+    await narrowPage.locator('#openLegacyRegistrationImportBtn').click();
+    await narrowPage.locator('#chooseRegistrationFileBtn').waitFor({state: 'visible'});
+    await upload(narrowPage, legacy, 'judgment.json', '#registrationImportFile');
+    await narrowPage.locator('#registrationImportConfirm').click();
+    await expectText(narrowPage, '#registrationImportStatus', '已导入 1 条登记');
+    assert.equal(await narrowPage.evaluate(key => JSON.parse(localStorage.getItem(key)).entries.length, REGISTRATION_KEY), 1);
+    assert.equal(emptyDownloads, 0);
+    for (const {blocked, errors} of sessions) {
+      assert.deepEqual(blocked, [], 'no network outside the static preview or non-read requests');
+      assert.deepEqual(errors, []);
+    }
+    console.log(`${engine}: journal backup verified at 1280px, 390px and 320px without external or API requests`);
+  } finally {
+    await Promise.all(sessions.map(session => session.context.close()));
+    await browser.close();
+  }
+}
+
+try {
+  for (const engine of browserEngines()) await verify(engine);
+} finally { server.httpServer.close(); }

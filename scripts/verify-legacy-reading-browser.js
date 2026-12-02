@@ -232,6 +232,7 @@ try {
     assert.equal(stored[0].turns.filter(t=>t.role==='assistant').length,6,'Followups belong to one history record');
     assert.deepEqual(errors, []);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('liuyao_judgment_registrations_v1')).entries[0].registrationHash),registered.registrationHash);
+    await page.locator('#registrationLibrary > summary').click();
     const backupEvent=page.waitForEvent('download');
     await page.locator('#exportFeedbackBtn').click();
     const backupDownload=await backupEvent;

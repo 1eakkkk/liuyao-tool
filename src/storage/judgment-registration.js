@@ -54,28 +54,32 @@ export async function parseRegistrationBackup(raw){
  }
  return entries;
 }
-function mergeBackup(existing,incoming){
+export function mergeRegistrationBackup(existing,incoming,{skipConflicts=false}={}){
  const entries=structuredClone(existing);let added=0,appended=0,duplicates=0;
+ let conflicts=0,restoredObservations=0;
  for(const e of incoming){const byId=entries.find(x=>x.id===e.id),byHistory=entries.find(x=>x.historyId===e.historyId);
-  if((byId&&byId.historyId!==e.historyId)||(byHistory&&byHistory.id!==e.id)||(byId&&byId.registrationHash!==e.registrationHash))throw Error('本机已有同编号但内容不同的登记，未覆盖；请先分别备份核对。');
-  if(!byId){entries.push({...e,importedAt:new Date().toISOString()});added++;continue;}
+  if((byId&&byId.historyId!==e.historyId)||(byHistory&&byHistory.id!==e.id)||(byId&&byId.registrationHash!==e.registrationHash)){
+   if(!skipConflicts)throw Error('本机已有同编号但内容不同的登记，未覆盖；请先分别备份核对。');
+   conflicts++;continue;
+  }
+  if(!byId){entries.push({...e,importedAt:new Date().toISOString()});added++;restoredObservations+=e.observations.length;continue;}
   const seen=new Set(byId.observations.map(row=>JSON.stringify([row.outcome,row.note,row.observedOn,row.recordedAt])));let count=0;
   for(const row of e.observations){const key=JSON.stringify([row.outcome,row.note,row.observedOn,row.recordedAt]);if(!seen.has(key)){byId.observations.push(row);seen.add(key);count++;}}
   if(byId.observations.length>100)throw Error('合并后的结果条数超过上限，未导入。');
   appended+=count;if(!count)duplicates++;
  }
  if(entries.length>500||JSON.stringify({version:1,entries}).length>5000000)throw Error('合并后超出本机登记容量，未导入。');
- return {entries,added,appended,duplicates};
+ return {entries,added,appended,duplicates,...(skipConflicts?{conflicts,restoredObservations}:{})};
 }
 export async function previewRegistrationImport(raw){
  const incoming=await parseRegistrationBackup(raw),data=loadRegistrations();if(!data.writable)throw Error('本机登记无法读取，未导入，避免覆盖原数据。');
  for(const e of data.entries)if(!await verifyRegistration(e))throw Error('本机登记哈希无法核对，未导入。');
- return {...mergeBackup(data.entries,incoming),backupHash:await hashOutput(raw)};
+ return {...mergeRegistrationBackup(data.entries,incoming),backupHash:await hashOutput(raw)};
 }
 export async function importRegistrationBackup(raw,expectedHash){
  const incoming=await parseRegistrationBackup(raw);if(await hashOutput(raw)!==expectedHash)throw Error('所选备份已经变化，请重新预览。');
  const before=loadRegistrations();if(!before.writable)throw Error('本机登记无法读取，未导入。');const fingerprint=JSON.stringify(before.entries);
  for(const e of before.entries)if(!await verifyRegistration(e))throw Error('本机登记哈希无法核对，未导入。');
  const current=loadRegistrations();if(!current.writable||JSON.stringify(current.entries)!==fingerprint)throw Error('本机登记刚发生变化，请重新预览后导入。');
- const result=mergeBackup(current.entries,incoming);if((result.added||result.appended)&&!store(result.entries))throw Error('备份未保存，原数据保留；请检查本地存储。');return {added:result.added,appended:result.appended,duplicates:result.duplicates};
+ const result=mergeRegistrationBackup(current.entries,incoming);if((result.added||result.appended)&&!store(result.entries))throw Error('备份未保存，原数据保留；请检查本地存储。');return {added:result.added,appended:result.appended,duplicates:result.duplicates};
 }

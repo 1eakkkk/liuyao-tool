@@ -118,14 +118,24 @@ function renderHistory(){
   const focusId = active?.closest('.history-item')?.dataset.id;
   const focusView = active?.closest('details')?.dataset.view;
   const focusAction = active?.dataset.action;
-  const query = historySearchInput?.value.trim().toLocaleLowerCase() || '';
   const allRecords = loadHistory().slice().sort((a, b) => b.ts - a.ts); // 最新的在最上面
+  const hasHistory = allRecords.length > 0;
+  const search = historySearchInput?.closest('.history-search');
+  const toolbar = historyCount.closest('.history-toolbar');
+  const stats = aiStats.closest('.history-stats');
+  const management = document.querySelector('.journal-management');
+  const shouldRefocus = !hasHistory && [search, stats, management, historyList].some(section => section?.contains(document.activeElement));
+  for (const section of [search, toolbar, stats, management]) if (section) section.hidden = !hasHistory;
+  if (!hasHistory && stats) stats.open = false;
+  if (!hasHistory && historySearchInput) historySearchInput.value = '';
+  const query = historySearchInput?.value.trim().toLocaleLowerCase() || '';
   const list = query ? allRecords.filter(r => String(historyTurnsOf(r)[0]?.text || r.question || '').toLocaleLowerCase().includes(query)) : allRecords;
   const feedback = loadFeedback();
   historyCount.textContent = allRecords.length;
   if(historySearchCount) historySearchCount.textContent = query ? `${list.length} / ${allRecords.length} 条` : `${allRecords.length} 条`;
   if(historyEmpty.dataset.defaultHtml === undefined) historyEmpty.dataset.defaultHtml = historyEmpty.innerHTML;
-  historyEmpty.style.display = list.length ? 'none' : 'flex';
+  historyEmpty.hidden = Boolean(list.length);
+  historyList.hidden = !list.length;
   historyEmpty.innerHTML = list.length || !query ? historyEmpty.dataset.defaultHtml : '没有找到匹配的问题。';
   let lastGroup = '';
   historyList.innerHTML = list.map((r, index) => {
@@ -159,7 +169,7 @@ function renderHistory(){
       : `<span class="history-item-tag">首次解读${Math.max(0, roundCount - 1) ? ` · ${roundCount - 1}次追问` : ''}</span>`;
     // roleLabel/styleLabel 是后加的字段，早于这次改动生成的老记录里没有，
     // 这里做兼容：没有就不拼这一截，不显示"undefined · undefined"这种东西。
-    const configLabel = r.roleLabel ? `${r.roleLabel}${r.styleLabel ? '·' + r.styleLabel : ''}` : '';
+    const configLabel = r.roleLabel ? escapeHtml(`${r.roleLabel}${r.styleLabel ? '·' + r.styleLabel : ''}`) : '';
     const compatibleMeta = `${r.totalTokens == null ? '未返回用量' : `token共${r.totalTokens}`} · 当前为自定义接口，费用以服务商账单为准`;
     const baseMetaText = isPrompt
       ? '未直接调用AI，仅生成提示词'
@@ -219,6 +229,7 @@ function renderHistory(){
   }
   renderStats();
   renderRegistrationLibrary();
+  if (shouldRefocus) document.querySelector('#journalBackup > summary')?.focus({preventScroll: true});
 }
 
 export { historyCastHtml, renderStats, renderHistory };

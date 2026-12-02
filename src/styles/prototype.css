@@ -12,7 +12,7 @@
   --ink-primary: #1B1C1A;
   --ink-secondary: #5E5F5A;
   --ink-muted: #93938C;
-  --ink-small: #686A62;
+  --ink-small: #5E6058;
 
   /* 默认主题色：松烟青绿 (sage) */
   --accent: #465E53;
@@ -22,7 +22,7 @@
   --accent-fg: #FAF9F6;
 
   /* 语义固定辅色：动爻警示 & 旬空暖砂 */
-  --accent-terra: #B55A4E;
+  --accent-terra: #9C493E;
   --accent-terra-tint: rgba(181, 90, 78, 0.11);
   --accent-sand: #8C7A5B;
   --accent-sand-tint: rgba(140, 122, 91, 0.12);
@@ -91,7 +91,7 @@
   --ink-primary: #ECEBE6;
   --ink-secondary: #A6A59E;
   --ink-muted: #72736D;
-  --ink-small: #90938A;
+  --ink-small: #A0A39A;
 
   --accent: #9AB5A8;
   --accent-deep: #ACC4B8;
@@ -99,7 +99,7 @@
   --accent-shadow: rgba(0, 0, 0, 0.46);
   --accent-fg: #111311;
 
-  --accent-terra: #D98478;
+  --accent-terra: #E6988C;
   --accent-terra-tint: rgba(217, 132, 120, 0.15);
   --accent-sand: #C2AF8C;
   --accent-sand-tint: rgba(194, 175, 140, 0.14);
@@ -655,7 +655,7 @@ button:focus-visible, a:focus-visible {
 .num-pill { padding: 1px 7px; border-radius: 6px; background: var(--accent-tint); color: var(--accent); font-size: 11.5px; }
 .reading-prose { font-size: 15px; line-height: 1.85; color: var(--ink-secondary); margin: 0; }
 .cite-pill { display: inline-flex; align-items: center; padding: 1px 8px; margin: 0 2px; border-radius: 6px; background: var(--accent-terra-tint); color: var(--accent-terra); font-size: 13px; font-weight: 500; cursor: pointer; transition: var(--theme-tr), transform 0.16s var(--ease-press); }
-.cite-pill:hover { background: var(--accent-terra); color: #fff; }
+.cite-pill:hover { background: var(--accent-terra); color: var(--bg-canvas); }
 .cite-pill:active { transform: scale(0.96); }
 
 .acc-stack { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }

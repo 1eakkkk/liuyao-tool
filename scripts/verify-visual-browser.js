@@ -1,0 +1,311 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { preview } from 'vite';
+import { browserEngines, launchBrowser, openAppHelp, selectAppPanel, selectCastingMode } from './browser-test-launch.js';
+
+const server = await preview({preview: {host: '127.0.0.1', port: 0, strictPort: true}});
+const target = server.resolvedUrls.local[0], origin = new URL(target).origin;
+const output = 'test-results/visual-audit';
+const when = (1760000000000).toString(36) + '.480';
+const share = codes => target + `?c=${codes}&t=${when}`;
+const question = '这件事适合从哪个小步骤开始？';
+const completionUrls = new Set(['https://api.deepseek.com/chat/completions', 'https://api.deepseek.com/beta/chat/completions']);
+
+function testReply(input) {
+  return {
+    schema_version: 'structured-selection-2', context_id: input.context_id,
+    answer: '象意上更适合先做一个小步骤。可以把手头能确认的条件列出来，再安排一次短期试做，随后根据实际结果调整。',
+    direction: 'favorable', main_choice: {basis_id: 'l1', reason: '选取与当前问题有关的观察位置。'},
+    factors: [{basis_ids: ['l1'], assessment: 'support', interpretation: '这项条件支持先从一件具体的小事开始。'}],
+    background_usage: [], timing_candidates: [], uncertainties: ['具体结果仍取决于实际投入。'],
+  };
+}
+
+async function inspect(page, scopeSelector) {
+  return page.evaluate(selector => {
+    const scope = document.querySelector(selector), width = document.documentElement.clientWidth;
+    const issues = new Set(), styles = new Map();
+    const css = node => {
+      if (!styles.has(node)) styles.set(node, getComputedStyle(node));
+      return styles.get(node);
+    };
+    const color = value => {
+      const parts = value.match(/-?(?:\d*\.)?\d+/g)?.map(Number) ?? [];
+      if (value.startsWith('color(srgb ')) return [...parts.slice(0, 3).map(n => n * 255), parts[3] ?? 1];
+      if (value.startsWith('rgb')) return [...parts.slice(0, 3), parts[3] ?? 1];
+      return null;
+    };
+    const composite = (top, bottom) => top.slice(0, 3).map((value, i) => value * top[3] + bottom[i] * (1 - top[3]));
+    const luminance = rgb => rgb.map(n => n / 255).map(n => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4)
+      .reduce((sum, n, i) => sum + n * [.2126, .7152, .0722][i], 0);
+    const label = node => node.id ? '#' + node.id : node.localName + (node.classList[0] ? '.' + node.classList[0] : '');
+    const visible = node => {
+      const box = node.getBoundingClientRect();
+      const collapsed = node.closest('details:not([open])');
+      if (collapsed && collapsed !== node && !collapsed.querySelector(':scope > summary')?.contains(node)) return false;
+      return box.width > 2 && box.height > 2 && css(node).visibility === 'visible' &&
+        !node.closest('[inert],[hidden],.visually-hidden,[aria-hidden="true"]') && node.namespaceURI === 'http://www.w3.org/1999/xhtml';
+    };
+    const surfaces = new Map();
+    function surface(node) {
+      if (!node) return [255, 255, 255];
+      if (surfaces.has(node)) return surfaces.get(node);
+      const bg = color(css(node).backgroundColor);
+      const result = bg?.[3] === 1 ? bg.slice(0, 3) : bg ? composite(bg, surface(node.parentElement)) : surface(node.parentElement);
+      surfaces.set(node, result);
+      return result;
+    }
+    function checkText(node, appearance) {
+      if (node.closest('button:disabled,input:disabled,select:disabled,textarea:disabled,[aria-disabled=true]')) return;
+      const ink = color(appearance.color);
+      if (!ink || !ink[3]) return;
+      const opacity = Number(appearance.opacity);
+      const background = surface(node);
+      const fg = luminance(composite([...ink.slice(0, 3), ink[3] * opacity], background));
+      const bg = luminance(background);
+      const contrast = (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05);
+      const size = parseFloat(appearance.fontSize);
+      const large = size >= 24 || size >= 18.66 && Number(appearance.fontWeight) >= 700;
+      if (contrast < (large ? 3 : 4.5)) issues.add(`contrast ${label(node)} ${contrast.toFixed(2)}`);
+    }
+
+    if (document.documentElement.scrollWidth > width + 1) issues.add('viewport overflow');
+    if (!scope) return ['missing surface ' + selector];
+    const regions = scope.matches('dialog,[role=dialog]') ? [scope] :
+      [scope, ...document.querySelectorAll('.app-header, footer.site-footer')];
+    for (const node of regions.flatMap(region => [region, ...region.querySelectorAll('*')]).filter(visible)) {
+      const style = css(node), box = node.getBoundingClientRect();
+      if (node.matches('button,input:not([type=checkbox],[type=radio]),textarea,select,summary,dialog,a[href]')) {
+        if (['Top', 'Right', 'Bottom', 'Left'].every(side => {
+          const rgb = color(style[`border${side}Color`]);
+          return style[`border${side}Style`] === 'solid' && parseFloat(style[`border${side}Width`]) > 0 &&
+            rgb?.[3] >= .7 && Math.max(...rgb.slice(0, 3)) < 54;
+        })) issues.add('hard dark border ' + label(node));
+        if (box.left < -1 || box.right > width + 1) issues.add('control beyond viewport ' + label(node));
+      }
+      if (node.matches('button,summary') && node.scrollWidth > node.clientWidth + 1) issues.add('control content clips ' + label(node));
+      if (node.matches('input[placeholder],textarea[placeholder]') && !node.value) checkText(node, getComputedStyle(node, '::placeholder'));
+      if ([...node.childNodes].some(child => child.nodeType === Node.TEXT_NODE && child.textContent.trim())) checkText(node, style);
+      if (node.matches('summary') && node.querySelector(':scope > .acc-plus')) {
+        const icon = node.querySelector(':scope > .acc-plus');
+        if ((css(icon).transform !== 'none') !== node.parentElement.open) issues.add('fold icon state ' + label(node.parentElement));
+      }
+      if (node.matches('button.disclosure-trigger')) {
+        const icon = node.querySelector(':scope > .acc-plus');
+        const duplicate = !['none', 'normal'].includes(getComputedStyle(node, '::after').content);
+        if (duplicate || !icon || (css(icon).transform !== 'none') !== (node.getAttribute('aria-expanded') === 'true')) {
+          issues.add('fold icon state ' + label(node));
+        }
+      }
+    }
+    for (const row of scope.querySelectorAll('.ai-row,.plate-copy-actions,.cast-next-actions,.journal-backup-actions,.confirm-actions,.onboard-actions,.day-lookup-row,.physics-footer,.history-panel')) {
+      if (!visible(row)) continue;
+      const boxes = [...row.children].filter(visible).map(node => ({node, box: node.getBoundingClientRect()}));
+      for (let i = 1; i < boxes.length; i++) {
+        const {node: a, box: x} = boxes[i - 1], {node: b, box: y} = boxes[i];
+        const overlapY = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top);
+        const overlapX = Math.min(x.right, y.right) - Math.max(x.left, y.left);
+        const pair = label(a) + ' / ' + label(b);
+        if (overlapX > 2 && overlapY > 2) issues.add('collision ' + pair);
+        else if (a.matches('button') && b.matches('button') &&
+          (overlapX > 4 && y.top - x.bottom < 7.5 || overlapY > 4 && y.left - x.right < 7.5 && x.left <= y.left)) issues.add('actions too close ' + pair);
+      }
+    }
+    if (width <= 640 && scope.matches('dialog, [role=dialog]')) {
+      const safe = scope.querySelector('.drawer-body');
+      if (safe) {
+        const box = safe.getBoundingClientRect(), old = safe.scrollTop;
+        safe.scrollTop = safe.scrollHeight;
+        const last = [...safe.querySelectorAll('button,input,summary,textarea')].filter(visible).at(-1);
+        if (parseFloat(css(safe).paddingBottom) < 24 || last && last.getBoundingClientRect().bottom > box.bottom - 21) {
+          issues.add('drawer bottom clearance ' + label(scope));
+        }
+        safe.scrollTop = old;
+      } else {
+        const card = scope.firstElementChild?.getBoundingClientRect();
+        if (card && (card.top < 8 || card.bottom > innerHeight - 8)) issues.add('modal bottom clearance ' + label(scope));
+      }
+    }
+    return [...issues];
+  }, scopeSelector);
+}
+
+async function drive(browser, engine, width, theme) {
+  const context = await browser.newContext({
+    viewport: {width, height: width > 640 ? 920 : 820}, hasTouch: width <= 640,
+    colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block',
+  });
+  await context.addInitScript(theme => {
+    localStorage.setItem('liuyao_onboarded', '1');
+    localStorage.setItem('liuyao_theme', theme);
+    localStorage.setItem('liuyao_deepseek_api_key', 'VISUAL_FIXTURE');
+  }, theme);
+  await context.route('**/*', route => {
+    const url = route.request().url();
+    if (new URL(url).origin === origin) return route.continue();
+    if (!completionUrls.has(url)) return route.abort();
+    const body = route.request().postDataJSON();
+    if (!body.tools) return route.fulfill({status: 429, json: {error: {message: '模拟限流'}}});
+    const input = JSON.parse(body.messages[1].content);
+    return route.fulfill({json: {choices: [{index: 0, finish_reason: 'tool_calls', message: {role: 'assistant', content: null,
+      tool_calls: [{id: 'visual', type: 'function', function: {name: 'submit_reading', arguments: JSON.stringify(testReply(input))}}]}}]}});
+  });
+  const page = await context.newPage(), results = [], errors = [];
+  page.setDefaultTimeout(15000);
+  page.on('pageerror', error => errors.push(error.message));
+  const prefix = `${engine}-${width}-${theme}`;
+  const click = selector => page.locator(selector).click();
+  const show = selector => page.locator(selector).waitFor({state: 'visible'});
+  const hide = selector => page.locator(selector).waitFor({state: 'hidden'});
+  async function capture(state, scope, anchor = scope) {
+    await show(scope);
+    await page.evaluate(() => document.fonts.ready);
+    await page.locator(anchor).first().evaluate(node => node.scrollIntoView({block: 'nearest', behavior: 'instant'}));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const issues = await inspect(page, scope);
+    results.push({engine, width, theme, state, issues});
+    await page.screenshot({path: `${output}/${prefix}-${state}.png`});
+  }
+  async function openDetails(selector) {
+    await page.locator(selector).evaluateAll(details => {for (const node of details) node.open = true;});
+  }
+  try {
+    await page.goto(target);
+    await capture('01-cast-empty', '#caster', '#castQuestionInput');
+    await click('#castModeTile');
+    await capture('02-cast-modes', '#caster', '#castModeToggle');
+    await click('#castModeToggle [data-mode=manual]');
+    await capture('03-cast-manual', '#caster', '#manualLines');
+    await click('.calendar-settings > summary');
+    await capture('04-cast-time', '#caster', '.time-tray');
+    await selectCastingMode(page, 'all');
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    await click('#castBtn');
+    await page.locator('.physics-inline .coin-face[transform^="matrix"]').first().waitFor();
+    await page.locator('.physics-footer').evaluate(footer =>
+      Promise.allSettled(footer.getAnimations().map(animation => animation.finished)));
+    await capture('05-physical-rolling', '.physics-inline.is-rolling', '.physics-inline .physics-scene');
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    assert(await page.locator('.manual-preview-partial, .manual-preview-complete').count() === 0);
+    await page.locator('.physics-inline.is-complete .physics-review').waitFor({timeout: 90000});
+    await capture('06-physical-complete', '#caster', '.physics-review > summary');
+    await click('.physics-review > summary');
+    await capture('07-physical-review', '#caster', '.physics-inline .physics-record');
+
+    await page.goto(share('888888'));
+    await capture('08-static-plate', '#caster', '#castSummary');
+    assert.equal(await page.locator('#castDiagram .gua-diagram-col').count(), 1);
+    await page.goto(share('698786'));
+    await openDetails('#plateWrap .term-guide details, #plateWrap .plate-calendar');
+    await capture('09-moving-plate', '#caster', '#castSummary');
+    assert.equal(await page.locator('#castDiagram .gua-diagram-col').count(), 2);
+    await capture('10-plate-terms', '#caster', '#plateWrap .term-guide');
+    await capture('11-plate-calendar', '#caster', '#plateWrap .plate-calendar > summary');
+
+    await click('#tabbtn-ai');
+    await click('#interpretBtn');
+    await show('#readingInputStatus');
+    await capture('12-ai-missing-mode', '#ai', '#readingInputStatus');
+    await page.locator('#questionInput').fill(question);
+    await click('#readModeTabs [data-value=legacy]');
+    await click('#interpretBtn');
+    await show('#aiResult .convo-feedback');
+    await capture('13-ai-rate-limit', '#ai', '#aiStatus');
+    await click('#readModeTabs [data-value=structured]');
+    await click('#promptBtn');
+    await capture('14-ai-export', '#ai', '#readingExportArea label[for=readingPrompt]');
+    await capture('15-ai-paste', '#ai', '#readingImport');
+    const prompt = await page.locator('#readingPrompt').inputValue();
+    const input = JSON.parse(prompt.split('【卦盘、问题与历史数据】\n')[1].split('\n\n请返回完整')[0]);
+    await page.locator('#readingPaste').fill(JSON.stringify(testReply(input)));
+    await page.locator('#readingComplete').check();
+    await click('#readingImport');
+    await show('.reading-conclusion');
+    await openDetails('.reading-body > details, #readingRegistration');
+    await capture('16-ai-evidence', '#ai', '.reading-body details > summary');
+    await capture('17-ai-followup', '#ai', '#readingFollowArea');
+    await page.locator('#readingFollow').fill('试做时应该先观察什么？');
+    await click('#readingFollowApi');
+    await show('#readingTurns article:nth-child(2)');
+    await capture('18-ai-followup-result', '#ai', '#readingTurns article:nth-child(2) h3');
+
+    await click('#openJournalBtn');
+    await show('.history-item-head');
+    await page.locator('.history-item-head').first().click();
+    await capture('19-journal-record', '#journalDialog', '.history-turn-assistant');
+    await openDetails('.history-stats, #journalBackup, #registrationLibrary');
+    await capture('20-journal-tools', '#journalDialog', '#journalBackup > summary');
+    await capture('21-journal-registration', '#journalDialog', '#registrationLibrary > summary');
+    await page.locator('.history-item-del').first().click();
+    await capture('22-journal-delete', '#confirmOverlay', '#confirmCancelBtn');
+    await click('#confirmOkBtn');
+    await show('#historyEmpty');
+    await capture('23-journal-empty', '#journalDialog', '#historyEmpty');
+    assert(await page.locator('#aiHistorySearch, #clearHistoryBtn').evaluateAll(nodes => nodes.every(node => !node.getClientRects().length)));
+    await click('#closeJournalBtn');
+    await hide('#journalDialog');
+
+    await click('#openSettingsBtn');
+    await capture('24-settings-default', '#aiSettings', '#providerTabs');
+    await click('#providerTabs [data-value=custom]');
+    await show('#providerDraftStatus');
+    await capture('25-settings-custom', '#aiSettings', '#providerBaseUrl');
+    await capture('26-settings-actions', '#aiSettings', '#saveProviderBtn');
+    await click('#closeSettingsBtn');
+    await hide('#aiSettings');
+    await click('.learning-menu > summary');
+    await capture('27-learn-menu', '.panel.active', '.learning-nav');
+    await selectAppPanel(page, 'basics');
+    await capture('28-learn-basics', '#basics', '#basics h2');
+    await page.locator('#basics .disclosure-trigger').evaluateAll(buttons => buttons.forEach(button => button.click()));
+    await capture('29-learn-basics-expanded', '#basics', '#basics .disclosure-trigger');
+    assert(await page.locator('#baguaGrid').evaluate(grid =>
+      new Set([...grid.children].map(card => card.offsetTop)).size === (innerWidth <= 640 ? 4 : 2)
+    ));
+    await click('#wuxingSvg .wx-node[data-el=木]');
+    assert(await page.locator('#wxInfo').textContent().then(value => value.includes('木')));
+    assert(await page.locator('#wuxingSvg').evaluate(svg =>
+      svg.clientWidth <= 268 && [...svg.querySelectorAll('.wx-arrow.hl')].length === 4 &&
+      getComputedStyle(svg.querySelector('.wx-arrow')).fill === 'none' &&
+      getComputedStyle(svg.querySelector('.wx-node.active')).outlineStyle === 'none'
+    ));
+    await capture('29b-learn-wuxing', '#basics', '#wuxingSvg');
+    await selectAppPanel(page, 'guide');
+    await capture('30-learn-guide', '#guide', '#guide h2');
+    await page.locator('#guide .disclosure-trigger').evaluateAll(buttons => buttons.forEach(button => button.click()));
+    await capture('31-learn-guide-expanded', '#guide', '#guide .disclosure-trigger');
+    await openAppHelp(page);
+    await capture('32-help', '#onboardOverlay', '#onboardCloseBtn');
+    await openDetails('#onboardScroll details');
+    await capture('32b-help-expanded', '#onboardOverlay', '#onboardCloseBtn');
+    await click('#onboardCloseBtn');
+    await capture('33-footer', 'footer.site-footer', '.source-link');
+    assert.deepEqual(errors, []);
+  } catch (error) {
+    results.push({engine, width, theme, state: 'flow interrupted', issues: [String(error)], lastCompleted: results.at(-1)?.state});
+    console.log(prefix, 'interrupted after', results.at(-1).lastCompleted, String(error).split('\n')[0]);
+    await page.screenshot({path: `${output}/${prefix}-interrupted.png`});
+  } finally { await context.close(); }
+  return results;
+}
+
+await fs.mkdir(output, {recursive: true});
+const report = [];
+try {
+  const widths = process.env.VISUAL_WIDTH ? [Number(process.env.VISUAL_WIDTH)] : [1440, 390, 320];
+  const themes = process.env.VISUAL_THEME ? [process.env.VISUAL_THEME] : ['light', 'dark'];
+  for (const engine of browserEngines()) {
+    const browser = await launchBrowser(engine, target);
+    try {
+      for (const theme of themes) {
+        const completed = await Promise.all(widths.map(width => drive(browser, engine, width, theme)));
+        report.push(...completed.flat());
+        console.log(engine, theme, completed.map(states => states.length).join('/'), 'states inspected');
+      }
+    } finally { await browser.close(); }
+  }
+} finally { await new Promise(resolve => server.httpServer.close(resolve)); }
+const failures = report.filter(state => state.issues.length);
+await fs.writeFile(`${output}/report.json`, JSON.stringify({states: report.length, failures, report}, null, 2));
+console.log(`${report.length} captured states, ${failures.length} states flagged. ${output}/report.json`);
+if (failures.length) process.exitCode = 1;
