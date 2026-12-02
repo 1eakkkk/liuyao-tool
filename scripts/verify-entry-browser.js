@@ -64,8 +64,8 @@ async function verifyPlateImageActions(page, engine) {
 }
 
 async function verifySharedPlate(browser, base, engine) {
-  const sender = await browser.newPage({ viewport: { width: 320, height: 740 }, timezoneId: 'Asia/Shanghai' });
-  const receiver = await browser.newPage({ viewport: { width: 320, height: 740 }, timezoneId: 'America/Los_Angeles' });
+  const sender = await browser.newPage({ viewport: { width: 320, height: 740 }, timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
+  const receiver = await browser.newPage({ viewport: { width: 320, height: 740 }, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' });
   try {
     await sender.addInitScript(() => {
       window.imageWords = [];

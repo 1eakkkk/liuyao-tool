@@ -2,6 +2,9 @@
 <html lang="zh-CN">
 <!-- 六爻：Vite 静态前端；源码位于 src/，部署配置见 wrangler.jsonc。 -->
 <head>
+<meta charset="UTF-8">
+<meta name="theme-color" content="#F2F1EC">
+<meta name="liuyao-build" content="local">
 <script>
 // Apply before paint to avoid a light flash when restoring dark mode.
 (()=>{
@@ -15,9 +18,9 @@
   root.dataset.themeChoice=choice;
   root.dataset.theme=choice==="system"?(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches?"dark":"light"):choice;
   root.dataset.accent=accent;
+  document.querySelector('meta[name="theme-color"]').content=root.dataset.theme==='dark'?'#111211':'#F2F1EC';
 })();
 </script>
-<meta charset="UTF-8">
 <title>一念六爻</title>
 <meta name="description" content="三钱物理起卦 · 纳甲排盘 · 可核验依据的 AI 六爻工具">
 <link rel="canonical" href="https://liuyao.1eak.me/">
@@ -25,8 +28,12 @@
 <meta property="og:title" content="一念六爻">
 <meta property="og:description" content="三钱物理起卦 · 纳甲排盘 · 可核验依据的 AI 六爻工具">
 <meta property="og:url" content="https://liuyao.1eak.me/">
-<meta name="theme-color" content="#f2f1ec">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='8' fill='%23233832'/%3E%3Cpath d='M8 6h16M8 10h6m4 0h6M8 14h16M8 22h16M8 26h6m4 0h6' fill='none' stroke='%23f5f0e5' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M8 18h6m4 0h6' fill='none' stroke='%23e2a090' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="./icons/mark.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="一念六爻">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <script>
 /* ==================================================================
@@ -142,6 +149,10 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
 </header>
 
 <main class="stage-container" id="mainContent">
+  <div class="pwa-update" id="pwaUpdate" hidden>
+    <p id="pwaUpdateMessage" role="status"></p>
+    <button class="ai-btn ghost" id="pwaRefreshBtn" type="button">立即刷新</button>
+  </div>
 <p id="workspaceResetNotice" class="reading-note" role="status" hidden></p>
 
 <!-- ===================== TAB 1 ===================== -->

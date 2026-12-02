@@ -8,7 +8,7 @@ const report=[],extract=t=>JSON.parse(t.split('【卦盘、问题与历史数据
 fs.mkdirSync('test-results/experience',{recursive:true});
 const reply=i=>({schema_version:'structured-selection-2',context_id:i.context_id,answer:'象意上更适合继续小步推进，主要支持来自当前观察对象的条件。需留意动变与外部牵制，建议先完成一项小目标，再根据实际反馈调整。',direction:'favorable',main_choice:{basis_id:'l1',reason:'选取与当前问题有关的主要观察位置。'},factors:[{basis_ids:['l1'],assessment:'support',interpretation:'这项条件为推进提供一个支持角度，不证明实际结果已发生。'},{basis_ids:['l1','l2','l3','l4','l5','l6','l1'],assessment:'conditional',interpretation:'组合观察六爻，重复编号只显示一次。'},{basis_ids:[],assessment:'neutral',interpretation:'一般建议不伪装成已引用的程序事实。'}],background_usage:[],timing_candidates:[],uncertainties:['实际结果取决于后续行动。']});
 try{for(const [index,width]of [1280,390,320].entries()){
- const context=await browser.newContext({viewport:{width,height:950}}),page=await context.newPage(),errors=[],calls=[];
+ const context=await browser.newContext({viewport:{width,height:950},serviceWorkers:'block'}),page=await context.newPage(),errors=[],calls=[];
  page.on('pageerror',e=>errors.push(e.message));await page.addInitScript(()=>localStorage.setItem('liuyao_deepseek_api_key','TEST_ONLY'));
  await page.route('https://api.deepseek.com/**',async route=>{const b=route.request().postDataJSON(),i=JSON.parse(b.messages[1].content);assert.equal(i.conversation.judgment_policy,7);assert.equal(i.conversation.basis_policy,undefined);assert(i.bases.length>6);calls.push(b);
  const a=reply(i);if(calls.length===2){a.answer='完整正文仍可阅读：先做一个小工具，再根据使用反馈选择方向。';a.factors[0].basis_ids=['unknown-reference'];}

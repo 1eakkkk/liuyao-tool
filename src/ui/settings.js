@@ -3,6 +3,7 @@ import { interpretBtn, promptBtn, apiKeyInput, apiKeyStatus, priceHit, priceMiss
 import { loadModelChoice, loadPriceOverride, loadProviderSettings, saveProviderSettings } from '../storage/settings.js';
 import { PRICE_TABLES } from '../ai/config.js';
 import { activeProvider, PROVIDER_BASES, providerDisplayName, providerEndpoints, providerReady, resolveProvider, testProviderConnection } from '../ai/provider.js';
+import { isOffline, offlineMessage } from '../pwa/connectivity.js';
 
 
 
@@ -119,6 +120,7 @@ export function initializeProviderSettings() {
   let probe = null;
   test.addEventListener('click', async () => {
     if (probe) return;
+    if (isOffline()) { feedback.textContent = offlineMessage; return; }
     const controller = new AbortController();
     probe = controller;
     test.disabled = true;
@@ -128,7 +130,7 @@ export function initializeProviderSettings() {
       const { provider } = draft();
       const found = await testProviderConnection(provider, controller.signal);
       feedback.textContent = `模型列表可访问。${found ? '已找到所填模型。' : '列表未找到所填模型。'} 此检测不验证生成权限。`;
-    } catch (error) { feedback.textContent = error.message; }
+    } catch (error) { feedback.textContent = isOffline() ? offlineMessage : error.message; }
     finally { clearTimeout(timer); probe = null; test.disabled = false; }
   });
   el('aiSettings').addEventListener('close', () => { probe?.abort(); resetDraft(); });

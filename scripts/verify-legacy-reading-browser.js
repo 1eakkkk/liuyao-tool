@@ -16,7 +16,7 @@ function answer(input) {
 }
 try {
   for (const width of [1280, 390, 320]) {
-    const context = await browser.newContext({ viewport: { width, height: 1000 } });
+    const context = await browser.newContext({ viewport: { width, height: 1000 }, serviceWorkers: 'block' });
     const page = await context.newPage(), errors = [], requests = [];
     page.on('pageerror', e => errors.push(e.message));
     let behavior = 'valid';

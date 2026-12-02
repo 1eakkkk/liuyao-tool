@@ -17,7 +17,7 @@ async function openBackground(page) {
  });
 }
 try{for(const width of [1280,390,320]){
- const context=await browser.newContext({viewport:{width,height:1000},reducedMotion:'reduce'}),page=await context.newPage(),errors=[],requests=[];
+ const context=await browser.newContext({viewport:{width,height:1000},reducedMotion:'reduce',serviceWorkers:'block'}),page=await context.newPage(),errors=[],requests=[];
  let searches=0,reads=0,delay=false;
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>localStorage.setItem('liuyao_deepseek_api_key','test-only'));

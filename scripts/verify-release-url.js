@@ -6,12 +6,20 @@ import {browserEngines,launchBrowser,openAppHelp} from './browser-test-launch.js
 const base = new URL(process.argv[2]);
 assert(base.protocol === 'https:', 'Release verification requires HTTPS');
 const manifest = JSON.parse(fs.readFileSync('test-results/release-manifest.json', 'utf8'));
+const buildMarker = fs.readFileSync('dist/index.html', 'utf8').match(/<meta name="liuyao-build" content="[a-f0-9]{64}">/)?.[0];
+assert(buildMarker, 'Build the version to verify through release:check first');
 for (const asset of manifest.artifacts) {
   if (asset.path === '_headers') continue; // Cloudflare consumes this configuration file.
   const response = await fetch(new URL(asset.path === 'index.html' ? './' : asset.path, base), { signal: AbortSignal.timeout(30000) });
   assert.equal(response.status, 200, asset.path);
   const bytes = Buffer.from(await response.arrayBuffer());
-  assert.equal(createHash('sha256').update(bytes).digest('hex'), asset.sha256, `Release asset differs: ${asset.path}`);
+  // Cloudflare can append analytics to HTML after the build has been deployed.
+  if (asset.path === 'index.html') assert(bytes.includes(buildMarker), 'Production HTML has a different build marker');
+  else assert.equal(createHash('sha256').update(bytes).digest('hex'), asset.sha256, `Release asset differs: ${asset.path}`);
+  if (asset.path === 'sw.js') {
+    assert.match(response.headers.get('content-type') ?? '', /javascript/);
+    assert.match(response.headers.get('cache-control') ?? '', /no-cache|must-revalidate/);
+  }
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
 }
@@ -42,6 +50,6 @@ try {
     await context.close();
   }
 } finally { await browser.close(); }
-const report = { url: base.href, checkedAt: new Date().toISOString(), assets: 'sha256-match', headers: 'passed', realApi: 'not-tested', results };
+const report = { url: base.href, checkedAt: new Date().toISOString(), shell: 'build-marker-match', assets: 'sha256-match', headers: 'passed', realApi: 'not-tested', results };
 fs.writeFileSync(`test-results/release-url-${base.hostname}.json`, JSON.stringify(report, null, 2) + '\n');
 console.log(JSON.stringify(report));

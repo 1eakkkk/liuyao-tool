@@ -12,7 +12,7 @@ try {
   const [engine]=browserEngines(['chromium']);
   browser = await launchBrowser(engine);
   for (const width of [1280, 390]) {
-    const context = await browser.newContext({ viewport: { width, height: 950 } });
+    const context = await browser.newContext({ viewport: { width, height: 950 }, serviceWorkers: 'block' });
     const page = await context.newPage(), errors = [], external = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/*', route => {

@@ -17,7 +17,7 @@ export function launchBrowser(engine,target,options={}) {
 }
 
 export async function clipboardTestContext(browser, engine, options) {
- const context=await browser.newContext(options);
+ const context=await browser.newContext({serviceWorkers:'block', ...options});
  if(engine==='chromium') await context.grantPermissions(['clipboard-read','clipboard-write']);
  else await context.addInitScript(()=>{
   let clipboard='';

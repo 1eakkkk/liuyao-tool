@@ -27,6 +27,7 @@
     "test:browser:experience": "node scripts/verify-experience-browser.js",
     "test:browser:journal-backup": "node scripts/verify-journal-backup-browser.js",
     "test:browser:visual": "node scripts/verify-visual-browser.js",
+    "test:browser:pwa": "node scripts/verify-pwa-browser.js",
     "ab:prepare:rules": "node scripts/phase5-ab.js --prepare",
     "audit:reading": "node scripts/audit-reading-quality.js",
     "knowledge:prepare": "node scripts/knowledge/prepare-reading-pack.js"

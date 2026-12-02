@@ -38,6 +38,7 @@ import { LS_KEY_HISTORY, loadHistory, saveHistory, appendHistory, LS_KEY_LIFETIM
 import { loadRoleChoice, saveRoleChoice, loadCustomRole, saveCustomRole, loadModelChoice, saveModelChoice, savePriceOverride, clearPriceOverride, loadApiKey, saveApiKey, clearApiKey, loadStyleChoice, saveStyleChoice, loadCustomStyle, saveCustomStyle, loadEffortChoice, saveEffortChoice } from '../storage/settings.js';
 import { configureStorageNotifications, safeGetItem, safeSetItem } from '../storage/local.js';
 import { state } from '../app/state.js';
+import { isOffline, offlineMessage } from '../pwa/connectivity.js';
 import { ROLE_HINTS } from '../ai/config.js';
 import { getTodayJiaziIndex } from '../core/ganzhi.js';
 import { BAGUA, WX, JIAZI60 } from '../core/constants.js';
@@ -792,6 +793,7 @@ function readQuestionForReading() {
 }
 
 interpretBtn.addEventListener('click', async (event)=>{
+  if (isOffline()) { aiStatus.textContent = offlineMessage; return; }
   const question = readQuestionForReading();
   if (!question) return;
   const provider = activeProvider();
@@ -937,10 +939,10 @@ interpretBtn.addEventListener('click', async (event)=>{
     }catch(histErr){
       showToast('回复已经生成，但这条没能存进历史记录（' + (histErr.message || '本地存储异常') + '）', 'error', 5000);
     }
-    aiStatus.textContent = result.interrupted ? '解读未完整结束' : '完成';
+    aiStatus.textContent = result.interrupted ? (isOffline() ? offlineMessage : '解读未完整结束') : '完成';
     showToast(result.interrupted?'解读未完整结束，已保留收到的内容':'解读完成', result.interrupted?'info':'success');
   }catch(e){
-    const msg = e.message || '出错了，再试一次';
+    const msg = isOffline() ? offlineMessage : e.message || '出错了，再试一次';
     aiStatus.textContent = msg;
     if (!finishLiveFailure()) showToast(msg, 'error', 5000);
   }finally{
@@ -1074,6 +1076,7 @@ promptBtn.addEventListener('click', async (event)=>{
 });
 
 followUpBtn.addEventListener('click', async ()=>{
+  if (isOffline()) { followUpStatus.textContent = offlineMessage; return; }
   const followUpText = followUpInput.value.trim();
   if(!followUpText){
     showToast('先写一下想追问的内容', 'error');
@@ -1154,7 +1157,7 @@ followUpBtn.addEventListener('click', async ()=>{
       showToast('追问回复已经生成，但这条没能存进历史记录（' + (histErr.message || '本地存储异常') + '）', 'error', 5000);
     }
   }catch(e){
-    const msg = e.message || '出错了，再试一次';
+    const msg = isOffline() ? offlineMessage : e.message || '出错了，再试一次';
     followUpStatus.textContent = msg;
     if (!finishLiveFailure()) showToast(msg, 'error', 5000);
   }finally{

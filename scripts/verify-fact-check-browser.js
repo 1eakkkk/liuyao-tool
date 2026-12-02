@@ -11,7 +11,7 @@ const report = [];
 fs.mkdirSync('test-results/fact-check', { recursive: true });
 try {
   for (const width of [1280, 390]) {
-    const context = await browser.newContext({ viewport: { width, height: 900 }, timezoneId: 'Asia/Shanghai' });
+    const context = await browser.newContext({ viewport: { width, height: 900 }, timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
     const page = await context.newPage(), errors = [], requests = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.route('https://api.deepseek.com/**', route => { requests.push(route.request().url()); return route.abort(); });

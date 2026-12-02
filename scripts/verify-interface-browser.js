@@ -22,7 +22,7 @@ try {
   const browser=await launchBrowser(engine,target);
   try {
   for (const width of [320, 390, 768, 1280]) {
-    const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce', timezoneId: 'Asia/Shanghai' });
+    const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce', timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
     const page = await context.newPage(), errors = [], api = [], external = [];
     page.on('pageerror', e => errors.push(e.message));
     const base = target || server.resolvedUrls.local[0];

@@ -317,6 +317,22 @@ async function drive(browser, engine, width, theme) {
     await capture('32b-help-expanded', '#onboardOverlay', '#onboardCloseBtn');
     await click('#onboardCloseBtn');
     await capture('33-footer', 'footer.site-footer', '.source-link');
+    await selectAppPanel(page, 'ai');
+    await context.setOffline(true);
+    await page.waitForFunction(() => navigator.onLine === false);
+    await click('#interpretBtn');
+    await capture('34-pwa-offline-ai', '#ai', '#aiStatus');
+    await click('#openSettingsBtn');
+    await click('#testProviderBtn');
+    await capture('35-pwa-offline-settings', '#aiSettings', '#providerFeedback');
+    await click('#closeSettingsBtn');
+    await hide('#aiSettings');
+    await context.setOffline(false);
+    await page.locator('#pwaUpdate').evaluate(node => {
+      node.querySelector('#pwaUpdateMessage').textContent = '新版已就绪，关闭后重新打开即可更新。';
+      node.hidden = false;
+    });
+    await capture('36-pwa-update', '#pwaUpdate', '#pwaRefreshBtn');
     assert.deepEqual(errors, []);
   } catch (error) {
     results.push({engine, width, theme, state: 'flow interrupted', issues: [String(error)], lastCompleted: results.at(-1)?.state});

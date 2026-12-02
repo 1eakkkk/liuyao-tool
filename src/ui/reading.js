@@ -15,6 +15,7 @@ import { loadHistory } from '../storage/history.js';
 import { canRegister } from '../storage/judgment-registration.js';
 import {initializeBackground,selectedBackground,clearBackground} from './background.js';
 import {readingAvailability} from '../ai/output/availability.js';
+import {isOffline,offlineMessage} from '../pwa/connectivity.js';
 
 const KEY = 'liuyao_structured_reading_v1';
 let session = null, pending = null, busy = false, epoch = 0;
@@ -243,7 +244,7 @@ async function exclusive(work) {
   busy = true;
   const controls = [...document.querySelectorAll('button,input,select,textarea')].filter(n => n.id !== 'stopGenBtn');
   const previous = controls.map(n => n.disabled); controls.forEach(n => { n.disabled = true; });
-  try { await work(); } catch (e) { el('readingPanel').hidden = false; status(e.message || '操作失败，请稍后重试。'); }
+  try { await work(); } catch (e) { el('readingPanel').hidden = false; status(isOffline() ? offlineMessage : e.message || '操作失败，请稍后重试。'); }
   finally { controls.forEach((n, i) => { n.disabled = previous[i]; }); busy = false; el('readingMode').dispatchEvent(new Event('change')); }
 }
 async function request(prepared) {
@@ -326,6 +327,7 @@ export function initializeReading() {
   el('readingCancelExport').addEventListener('click', () => { pending = null; render(); persist(); status('已取消等待外部回复。'); });
   for (const [id, kind] of [['readingFollowApi', 'api'], ['readingFollowExport', 'external']]) {
     el(id).addEventListener('click', () => exclusive(async () => {
+      if (kind === 'api' && isOffline()) { status(offlineMessage); return; }
       const q = el('readingFollow').value.trim();
       if (!session) throw Error('请先开始解读。');
       const prepared = await prepareReadingTurn(session, q);

@@ -112,7 +112,7 @@ try {
     const browser=await launchBrowser(engine,site);
     try {
       for(const width of [1440,320,390]) {
-        const context=await browser.newContext({viewport:{width,height:850},hasTouch:width<500});
+        const context=await browser.newContext({viewport:{width,height:850},hasTouch:width<500,serviceWorkers:'block'});
         await context.addInitScript(()=>{
           localStorage.setItem('liuyao_onboarded','1');
           localStorage.setItem('liuyao_deepseek_api_key','AUDIT_MOCK_ONLY');

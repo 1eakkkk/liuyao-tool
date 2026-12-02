@@ -4,6 +4,8 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { PNG } from 'pngjs';
+import { PWA_ICONS, pwaBuildOutput } from './pwa-build.js';
 
 // Inspect actual bundled modules, not text matches in minified code.
 await build({ plugins: [{
@@ -24,14 +26,33 @@ await build({ plugins: [{
   },
 }] });
 const files = fs.readdirSync('dist', { recursive: true }).filter(name => fs.statSync(path.join('dist', name)).isFile()).sort();
-const allowed = /^(index\.html|_headers|vendor\/cannon\.js|assets\/[^/]+\.(js|css)|assets\/casting-coins-[\w-]+\.webp|assets\/Noto(?:Sans|Serif)SC(?:UI)?-[\w-]+\.woff2|fonts\/Noto(?:Sans|Serif)SC-OFL\.txt)$/;
+const allowed = /^(index\.html|_headers|vendor\/cannon\.js|assets\/[^/]+\.(js|css)|assets\/casting-coins-[\w-]+\.webp|assets\/Noto(?:Sans|Serif)SC(?:UI)?-[\w-]+\.woff2|fonts\/Noto(?:Sans|Serif)SC-OFL\.txt|sw\.js|manifest\.webmanifest|icons\/mark\.svg)$/;
 const artifacts = files.map(name => {
   const relative = name.replaceAll('\\', '/');
-  assert(allowed.test(relative), `Unexpected release asset: ${relative}`);
+  assert(allowed.test(relative) || Object.hasOwn(PWA_ICONS, relative), `Unexpected release asset: ${relative}`);
   const bytes = fs.readFileSync(path.join('dist', name));
   return { path: relative, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
 });
-for (const required of ['index.html', '_headers', 'vendor/cannon.js']) assert(files.includes(required.replaceAll('/', path.sep)), `Missing ${required}`);
+for (const required of ['index.html', '_headers', 'vendor/cannon.js', 'sw.js', 'manifest.webmanifest', 'icons/mark.svg', ...Object.keys(PWA_ICONS)]) {
+  assert(artifacts.some(item => item.path === required), `Missing ${required}`);
+}
+const manifest = JSON.parse(fs.readFileSync('dist/manifest.webmanifest', 'utf8'));
+assert.deepEqual([manifest.name, manifest.short_name, manifest.id, manifest.start_url, manifest.scope, manifest.display],
+  ['一念六爻', '一念六爻', '/', '/', '/', 'standalone']);
+assert.deepEqual(manifest.icons.map(({src, sizes, purpose}) => [src, sizes, purpose]), [
+  ['icons/icon-192.png', '192x192', 'any'], ['icons/icon-512.png', '512x512', 'any'],
+  ['icons/icon-maskable-512.png', '512x512', 'maskable'],
+]);
+for (const [file, expected] of Object.entries(PWA_ICONS)) {
+  const {width, height, data} = PNG.sync.read(fs.readFileSync(path.join('dist', file)));
+  assert.deepEqual([width, height], [expected, expected], file);
+  if (file.includes('maskable') || file.includes('apple-touch')) {
+    assert([data[3], data[width * 4 - 1], data.at(-1)].every(alpha => alpha === 255), `${file} must fill the corners`);
+  }
+}
+const pwa = pwaBuildOutput('dist');
+assert.equal(fs.readFileSync('dist/sw.js', 'utf8'), pwa.worker, 'Worker must describe this exact dist');
+assert.equal(fs.readFileSync('dist/index.html', 'utf8'), pwa.html, 'Offline HTML must carry the matching release marker');
 fs.mkdirSync('test-results', { recursive: true });
 fs.writeFileSync('test-results/release-manifest.json', JSON.stringify({
   createdAt: new Date().toISOString(),

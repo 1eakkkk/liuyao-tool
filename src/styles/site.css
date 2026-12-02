@@ -72,6 +72,9 @@ textarea { max-width:100%; }
 .site-footer a:hover { text-decoration:underline; }
 .site-footer .source-link { display:inline-flex; align-items:center; gap:6px; }
 .site-footer .source-link svg { width:15px; height:15px; flex:none; }
+.pwa-update { display:flex; align-items:center; justify-content:space-between; gap:8px 16px; flex-wrap:wrap; margin:0 auto 12px; padding:8px 10px 8px 16px; border-radius:var(--r-inner); background:var(--bg-surface); box-shadow:var(--shadow-tile); transition:var(--theme-tr); }
+.pwa-update p { margin:0; flex:1 1 160px; color:var(--ink-small); font-size:13px; line-height:1.55; }
+.pwa-update button { margin-inline-start:auto; white-space:nowrap; }
 
 .caster-controls:has(.physics-inline:not(.is-complete)) { grid-template-columns:minmax(0,1fr); min-height:0; }
 .caster-controls:has(.physics-inline:not(.is-complete)) :is(.question-heading,.question-composer),

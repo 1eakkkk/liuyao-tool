@@ -1,7 +1,9 @@
 import { defineConfig } from 'vite';
+import { pwaBuild } from './scripts/pwa-build.js';
 
 export default defineConfig(({command,mode})=>({
   base: './',
+  plugins: [pwaBuild()],
   ...((command==='build'||mode!=='test')?{define:{
     'import.meta.env.VITE_READING_JUDGMENT_POLICY':JSON.stringify(process.env.VITE_READING_JUDGMENT_POLICY??'7'),
     'import.meta.env.VITE_READING_BASIS_POLICY':JSON.stringify(process.env.VITE_READING_BASIS_POLICY??'0'),

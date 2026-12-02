@@ -15,6 +15,7 @@ function apply() {
   root.dataset.theme = dark ? 'dark' : 'light';
   root.dataset.themeChoice = choice;
   root.dataset.accent = accent;
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--bg-canvas').trim();
   themeToggle.setAttribute('aria-label', dark ? '切换到浅色' : '切换到深色');
   document.getElementById('currentThemeModeLabel').textContent = dark ? '深色' : '浅色';
   systemButton.setAttribute('aria-pressed', String(choice === 'system'));

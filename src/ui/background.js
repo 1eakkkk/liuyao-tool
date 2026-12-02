@@ -3,6 +3,7 @@ import {setAccordion} from './disclosure.js';
 import {activeProvider} from '../ai/provider.js';
 import {addLifetimeUsage} from '../storage/history.js';
 import {renderBackgroundSources} from '../ai/output/background-view.js';
+import {isOffline,offlineMessage} from '../pwa/connectivity.js';
 const el=id=>document.getElementById(id);
 let background=null,question='',controller=null,generation=0;
 export function clearBackground(){generation++;controller?.abort();background=null;question='';
@@ -46,6 +47,7 @@ export function initializeBackground(){
   el('backgroundSearchBtn').addEventListener('click',async()=>{
     const provider = activeProvider();
     if (controller || provider.id !== 'deepseek') return;
+    if (isOffline()) { el('backgroundStatus').textContent = offlineMessage; return; }
     const term = el('backgroundSubject').value.trim(), key = provider.key;
     if(!term||term.length>40){el('backgroundStatus').textContent='请填写待核实的公开名称。';return;}
     if(!key){el('backgroundStatus').textContent='本站查询需要 DeepSeek Key；可以先导出提示词，向外部 AI 补充背景。';return;}
@@ -61,7 +63,7 @@ export function initializeBackground(){
       background=result.background;question=el('questionInput').value.trim();renderBackgroundSources(el('backgroundSources'),background);
       el('backgroundConfirmLabel').hidden=background.search_status!=='retrieved';
       el('backgroundStatus').textContent=background.search_status==='retrieved'?'已取得原文片段，请核对对象、模式及适用范围。':'没有找到可用来源；未添加背景。';
-    }catch(error){usage=error.usage??null;if(token===generation)el('backgroundStatus').textContent=active.signal.aborted?'查询已停止；已发生的费用可能仍会扣除。':`${error.message} 未自动重试。`;}
+    }catch(error){usage=error.usage??null;if(token===generation)el('backgroundStatus').textContent=isOffline()?offlineMessage:active.signal.aborted?'查询已停止；已发生的费用可能仍会扣除。':`${error.message} 未自动重试。`;}
     finally{clearTimeout(timer);if(usage)addLifetimeUsage(usage.cost_upper,usage.total);
       if(token===generation){el('backgroundStatus').textContent+=usage?` 搜索 ${usage.total} tokens · 费用保守上限约 ¥${usage.cost_upper.toFixed(4)}（与解读分开）。`:' 用量未收全时费用未知。';}
       if(controller===active){controls.forEach((id,i)=>{el(id).disabled=was[i];});el('backgroundSearchBtn').disabled=false;el('backgroundStop').hidden=true;controller=null;}

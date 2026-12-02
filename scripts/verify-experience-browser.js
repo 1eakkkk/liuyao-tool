@@ -15,7 +15,7 @@ const reports=[],failures=[];
 const check=(condition,message,width)=>{if(!condition)failures.push({width,message});};
 try {
   for(const width of [1280,390,320]) {
-    const context=await browser.newContext({viewport:{width,height:900}});
+    const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block'});
     await context.addInitScript(()=>localStorage.setItem('liuyao_interpret_history',JSON.stringify([
       {id:'experience-qa-history',ts:Date.now(),type:'legacy',question:'学习计划：问卦记录交互验收',text:'固定测试回复，仅用于验证取消和确认操作。'}
     ])));

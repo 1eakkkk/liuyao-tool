@@ -24,7 +24,7 @@ try {
   for (const width of [1280, 390]) {
     const outputs = {};
     for (const [name, url] of Object.entries(urls)) {
-      const context = await browser.newContext({ viewport: { width, height: 900 }, timezoneId: 'Asia/Shanghai', reducedMotion:'reduce' });
+      const context = await browser.newContext({ viewport: { width, height: 900 }, timezoneId: 'Asia/Shanghai', reducedMotion:'reduce', serviceWorkers:'block' });
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));

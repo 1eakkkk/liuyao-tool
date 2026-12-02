@@ -10,7 +10,7 @@ try {
   for (const engine of browserEngines()) {
     const browser = await launchBrowser(engine);
     try {
-      const page = await browser.newPage({ viewport: { width: engine === 'webkit' ? 320 : 390, height: 850 }, colorScheme: engine === 'webkit' ? 'dark' : 'light', reducedMotion: 'reduce' });
+      const page = await browser.newPage({ viewport: { width: engine === 'webkit' ? 320 : 390, height: 850 }, colorScheme: engine === 'webkit' ? 'dark' : 'light', reducedMotion: 'reduce', serviceWorkers: 'block' });
       const calls = [], unexpected = [], errors = [];
       let replyGate;
       const holdReply = () => {

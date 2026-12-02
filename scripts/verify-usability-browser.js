@@ -16,7 +16,7 @@ try {
   for (const engine of browserEngines()) {
     const browser = await launchBrowser(engine,target);
     try {
-      const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+      const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
       const errors=[], requests=[];
       page.on('pageerror', e => errors.push(e.message));
       await page.route('https://api.deepseek.com/**', route => { requests.push(route.request().url()); return route.abort(); });
