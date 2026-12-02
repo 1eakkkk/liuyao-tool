@@ -1,6 +1,7 @@
 import { evaluateRules } from '../rules/engine.js';
 import { copyTextToClipboard } from './helpers.js';
-import { showToast } from './dialogs.js';
+import { bindSheet, bindSheetGrip, showToast } from './dialogs.js';
+import { renderPlateImage } from './plate-image.js';
 
 const SITE_URL = 'https://liuyao.1eak.me/';
 const positions = ['初爻', '二爻', '三爻', '四爻', '五爻', '上爻'];
@@ -47,36 +48,60 @@ function civilTime({ timestamp, offset }) {
   return `${clock} UTC${offset < 0 ? '−' : '+'}${pad(Math.floor(absolute / 60))}:${pad(absolute % 60)}`;
 }
 
-export function formatPlateText(cast, time) {
+export function plateShareFacts(cast, time) {
   const { display, hexagram, calendar } = cast;
   const monthBreaks = evaluateRules(cast).hits
     .filter(hit => hit.rule_id === 'MONTH-CLASH-001')
     .map(hit => positions[hit.target.line - 1]).reverse();
-  const date = time ? display.date_text.replace(/(日)(?=　|$)/, `$1 ${civilTime(time)}`) : display.date_text;
+  const stemElement = part => `${part.ganzhi}${part.element}`;
+  return {
+    date: time ? display.date_text.replace(/(日)(?=　|$)/, `$1 ${civilTime(time)}`) : display.date_text,
+    pillars: display.four_pillars_text,
+    kongwang: calendar.kongwang.join('、'),
+    monthBreak: calendar.month_branch ? monthBreaks.join('、') || '无' : '月柱未定',
+    primary: hexagram.primary.name,
+    changed: hexagram.changed?.name ?? '',
+    palace: display.palace_text,
+    lines: cast.lines.slice().reverse().map(line => ({
+      position: positions[line.position - 1],
+      spirit: line.spirit,
+      hidden: line.hidden ? line.hidden.relative + stemElement(line.hidden) : '',
+      relative: line.relative,
+      stem: stemElement(line),
+      tag: line.is_shi ? '世' : line.is_ying ? '应' : '',
+      empty: line.is_kongwang,
+      yang: line.yin_yang === 'yang',
+      moving: line.moving,
+      state: line.state_text,
+      changed: line.changed ? line.changed.relative + stemElement(line.changed) : '',
+    })),
+  };
+}
+
+export function formatPlateText(cast, time) {
+  const facts = plateShareFacts(cast, time);
   const headings = ['爻位', '六神', '伏神', '六亲', '干支五行', '世应', '动静', '变爻'];
   const widths = [2, 2, 5, 2, 4, 2, 5, 5];
   const row = cells => cells.map((cell, i) => cell.padEnd(widths[i], '　')).join('　').trimEnd();
-  const stemElement = part => `${part.ganzhi}${part.element}`;
-  const lines = cast.lines.slice().reverse().map(line => row([
-    positions[line.position - 1], line.spirit,
-    line.hidden ? line.hidden.relative + stemElement(line.hidden) : '－',
-    line.relative, stemElement(line), line.is_shi ? '世' : line.is_ying ? '应' : '－',
-    line.state_text.split('→')[0] + (line.moving ? '（动）' : ''),
-    line.changed ? line.changed.relative + stemElement(line.changed) : '－',
+  const lines = facts.lines.map(line => row([
+    line.position, line.spirit, line.hidden || '－', line.relative, line.stem,
+    line.tag || '－', line.state.split('→')[0] + (line.moving ? '（动）' : ''), line.changed || '－',
   ]));
   return [
-    `起卦时间：${date}`, display.four_pillars_text,
-    `旬空：${calendar.kongwang.join('、')}　月破：${calendar.month_branch ? monthBreaks.join('、') || '无' : '月柱未定'}`,
-    `本卦：${hexagram.primary.name}（${display.palace_text}）`,
-    ...(hexagram.changed ? [`变卦：${hexagram.changed.name}`] : []),
+    `起卦时间：${facts.date}`, facts.pillars,
+    `旬空：${facts.kongwang}　月破：${facts.monthBreak}`,
+    `本卦：${facts.primary}（${facts.palace}）`,
+    ...(facts.changed ? [`变卦：${facts.changed}`] : []),
     '', row(headings), ...lines, '', `由 一念六爻 (${SITE_URL}) 排盘`,
   ].join('\n');
 }
 
 let currentCast = null;
+let closePlateImage;
 
 export function updatePlateShare(cast) {
   if (currentCast !== cast) {
+    closePlateImage?.();
     const fallback = element('plateCopyFallback');
     fallback.hidden = true;
     fallback.value = '';
@@ -113,4 +138,124 @@ export function initializePlateShare() {
     const link = encodePlateShare(currentCast, plateTimes.get(currentCast));
     if (link) copy(link, '已复制分享链接');
   });
+  closePlateImage = initializePlateImage();
+}
+
+function initializePlateImage() {
+  const open = element('openPlateImageBtn');
+  const dialog = element('plateImageDialog');
+  const dismiss = element('closePlateImageBtn');
+  const include = element('plateImageIncludeQuestion');
+  const noQuestion = element('plateImageNoQuestion');
+  const figure = element('plateImageFigure');
+  const preview = element('plateImagePreview');
+  const status = element('plateImageStatus');
+  const retry = element('retryPlateImageBtn');
+  const actions = element('plateImageActions');
+  const download = element('downloadPlateImageBtn');
+  const original = element('openPlateImageOriginal');
+  const copy = element('copyPlateImageBtn');
+  const share = element('sharePlateImageBtn');
+  const root = document.documentElement;
+  let source, question, file, objectUrl, renderId = 0;
+
+  const themeObserver = new MutationObserver(() => {
+    if (dialog.classList.contains('sheet-visible')) draw();
+  });
+  const sheet = bindSheet(dialog, () => {
+    themeObserver.disconnect();
+    resetImage();
+    source = null;
+    question = '';
+    if (open.getClientRects().length) open.focus({preventScroll: true});
+  });
+
+  function resetImage() {
+    renderId++;
+    file = null;
+    figure.hidden = actions.hidden = retry.hidden = true;
+    preview.removeAttribute('src');
+    download.removeAttribute('href');
+    original.removeAttribute('href');
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = null;
+  }
+
+  async function draw() {
+    resetImage();
+    const id = renderId;
+    status.textContent = '正在生成长图…';
+    try {
+      const text = include.getAttribute('aria-checked') === 'true' ? question : '';
+      const image = await renderPlateImage(source, text, `一念六爻 · ${SITE_URL}`,
+        () => id === renderId && dialog.classList.contains('sheet-visible'));
+      if (id !== renderId || !dialog.classList.contains('sheet-visible')) return;
+      const {blob, dataUrl} = image;
+      const date = source.date?.match(/(\d{4})年(\d{1,2})月(\d{1,2})日/)?.slice(1)
+        .map(part => part.padStart(2, '0')).join('-');
+      file = new File([blob], date ? `一念六爻-排盘-${date}.png` : '一念六爻-排盘.png', {type: 'image/png'});
+      objectUrl = URL.createObjectURL(blob);
+      download.href = original.href = objectUrl;
+      download.download = file.name;
+      preview.src = dataUrl;
+      preview.alt = `${source.primary}${source.changed ? `变${source.changed}` : ''}的六爻排盘长图`;
+      copy.hidden = !(window.isSecureContext && window.ClipboardItem && navigator.clipboard?.write &&
+        (typeof ClipboardItem.supports !== 'function' || ClipboardItem.supports('image/png')));
+      share.hidden = !(navigator.share && navigator.canShare?.({files: [file]}));
+      status.textContent = '';
+      figure.hidden = actions.hidden = false;
+    } catch {
+      if (id !== renderId || !dialog.classList.contains('sheet-visible')) return;
+      resetImage();
+      status.textContent = '长图暂未生成，可以重试。';
+      retry.hidden = false;
+    }
+  }
+
+  open.addEventListener('click', () => {
+    if (!currentCast) return;
+    source = plateShareFacts(currentCast, plateTimes.get(currentCast));
+    question = currentCast.question?.text?.trim() ?? '';
+    include.setAttribute('aria-checked', 'false');
+    include.classList.remove('on');
+    include.disabled = !question;
+    noQuestion.hidden = !!question;
+    if (question) include.removeAttribute('aria-describedby');
+    else include.setAttribute('aria-describedby', noQuestion.id);
+    sheet.open();
+    dialog.querySelector('.drawer-body').scrollTop = 0;
+    dismiss.focus({preventScroll: true});
+    themeObserver.observe(root, {attributes: true, attributeFilter: ['data-accent', 'data-theme']});
+    draw();
+  });
+  dismiss.addEventListener('click', sheet.close);
+  bindSheetGrip(dialog, sheet.close);
+  include.addEventListener('click', () => {
+    const enabled = include.classList.toggle('on');
+    include.setAttribute('aria-checked', String(enabled));
+    draw();
+  });
+  retry.addEventListener('click', draw);
+  copy.addEventListener('click', async () => {
+    const id = renderId;
+    try {
+      await navigator.clipboard.write([new ClipboardItem({'image/png': file})]);
+      if (id === renderId) status.textContent = '已复制图片';
+    } catch {
+      if (id === renderId) status.textContent = '无法复制图片，可以下载或长按保存。';
+    }
+  });
+  share.addEventListener('click', async () => {
+    const id = renderId;
+    try {
+      await navigator.share({files: [file]});
+    } catch (error) {
+      if (id === renderId && error.name !== 'AbortError') status.textContent = '无法打开系统分享，可以下载或长按保存。';
+    }
+  });
+  return () => {
+    if (!dialog.open) return;
+    resetImage();
+    sheet.close();
+  };
 }

@@ -2,19 +2,96 @@ import {preview} from 'vite';
 import {browserEngines,launchBrowser,selectAppPanel,openAppHelp, selectCastingMode } from './browser-test-launch.js';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
+import {PNG} from 'pngjs';
 const target=process.argv[2],server=target?null:await preview({preview:{port:4358,strictPort:true}});
 fs.mkdirSync('test-results/entry',{recursive:true});
 const report=[];
 
-async function verifySharedPlate(browser, base) {
+async function readPlateImage(page) {
+  const download = page.locator('#downloadPlateImageBtn');
+  await download.waitFor();
+  const src = await page.locator('#plateImagePreview').getAttribute('src');
+  assert(src.startsWith('data:image/png;base64,'));
+  const data = Buffer.from(src.split(',')[1], 'base64');
+  const png = PNG.sync.read(data);
+  assert.equal(png.width, 1120);
+  assert(png.height > png.width);
+  return {src, data, png};
+}
+
+async function verifyPlateImageActions(page, engine) {
+  const trigger = page.locator('#openPlateImageBtn');
+  const include = page.locator('#plateImageIncludeQuestion');
+  const preview = page.locator('#plateImagePreview');
+  const copy = page.locator('#copyPlateImageBtn');
+  await trigger.click();
+  const initial = await readPlateImage(page);
+  assert.equal(await include.getAttribute('aria-checked'), 'false');
+  assert(!(await page.evaluate(() => window.imageWords.join(''))).includes('后续维护'));
+  fs.writeFileSync(`test-results/entry/${engine}-plate-moving.png`, initial.data);
+
+  await include.click();
+  const included = await readPlateImage(page);
+  assert(included.png.height > initial.png.height);
+  assert((await page.evaluate(() => window.imageWords.join(''))).includes('后续维护'));
+  fs.writeFileSync(`test-results/entry/${engine}-plate-with-question.png`, included.data);
+  await page.evaluate(() => {
+    const toggle = document.getElementById('plateImageIncludeQuestion');
+    toggle.click(); toggle.click(); toggle.click();
+    if (document.getElementById('plateImagePreview').hasAttribute('src')) throw Error('Stale private image still visible');
+    if (!document.getElementById('plateImageActions').hidden) throw Error('Stale private image still available');
+  });
+  assert.equal((await readPlateImage(page)).src, initial.src);
+
+  const downloadEvent = page.waitForEvent('download');
+  await page.locator('#downloadPlateImageBtn').click();
+  const download = await downloadEvent;
+  assert.match(download.suggestedFilename(), /^一念六爻-排盘-2026-10-01\.png$/);
+  assert(fs.readFileSync(await download.path()).equals(initial.data));
+  await copy.click();
+  await page.locator('#plateImageStatus').filter({hasText: '已复制图片'}).waitFor();
+  assert.equal(await page.evaluate(() => window.lastCopiedPng), initial.data.length);
+  await page.evaluate(() => { window.denyImageClipboard = true; });
+  await copy.click();
+  await page.locator('#plateImageStatus').filter({hasText: '无法复制图片'}).waitFor();
+  await page.locator('#sharePlateImageBtn').click();
+  assert.equal(await page.evaluate(() => window.sharedPng), initial.data.length);
+  assert((await page.locator('#openPlateImageOriginal').getAttribute('href')).startsWith('blob:'));
+  await page.keyboard.press('Escape');
+  await page.locator('#plateImageDialog').waitFor({state: 'hidden'});
+  await page.waitForFunction(() => document.activeElement?.id === 'openPlateImageBtn');
+  assert.equal(await preview.getAttribute('src'), null);
+}
+
+async function verifySharedPlate(browser, base, engine) {
   const sender = await browser.newPage({ viewport: { width: 320, height: 740 }, timezoneId: 'Asia/Shanghai' });
   const receiver = await browser.newPage({ viewport: { width: 320, height: 740 }, timezoneId: 'America/Los_Angeles' });
   try {
-    await sender.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText: async text => { window.lastCopied = text; } },
-    }));
+    await sender.addInitScript(() => {
+      window.imageWords = [];
+      const fillText = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function(text, ...args) {
+        window.imageWords.push(text);
+        return fillText.call(this, text, ...args);
+      };
+      Object.defineProperty(window, 'ClipboardItem', {value: class {
+        static supports(type) { return type === 'image/png'; }
+        constructor(data) { this.data = data; }
+        async getType(type) { return this.data[type]; }
+      }});
+      Object.defineProperty(navigator, 'clipboard', {value: {
+        writeText: async text => { window.lastCopied = text; },
+        write: async ([item]) => {
+          if (window.denyImageClipboard) throw new DOMException('Denied', 'NotAllowedError');
+          window.lastCopiedPng = (await item.getType('image/png')).size;
+        },
+      }});
+      Object.defineProperty(navigator, 'canShare', {value: ({files}) => files[0].type === 'image/png'});
+      Object.defineProperty(navigator, 'share', {value: async ({files}) => { window.sharedPng = files[0].size; }});
+    });
     await sender.goto(base);
-    await sender.locator('#castQuestionInput').fill('private question for share test');
+    const question = '这个个人项目接下来适合先做哪一步？\n希望兼顾使用体验和后续维护。';
+    await sender.locator('#castQuestionInput').fill(question);
     await selectCastingMode(sender,'manual');
     for (const [index, code] of [8, 9, 7, 9, 9, 8].entries()) {
       await sender.locator(`#manualLine${index}`).selectOption(String(code));
@@ -30,7 +107,8 @@ async function verifySharedPlate(browser, base) {
     assert.equal(link.origin, 'https://liuyao.1eak.me');
     assert.deepEqual([...link.searchParams.keys()], ['c', 't']);
     assert.equal(link.searchParams.get('c'), '897998');
-    assert(!link.href.includes('private'));
+    assert(!decodeURIComponent(link.href).includes(question));
+    await verifyPlateImageActions(sender, engine);
     const originalPlate = await sender.locator('#plateWrap').textContent();
     let aiRequests = 0;
     receiver.on('request', req => {
@@ -43,6 +121,7 @@ async function verifySharedPlate(browser, base) {
       Object.defineProperty(navigator, 'clipboard', {
         value: { writeText: async () => { throw Error('Clipboard denied'); } },
       });
+      Object.defineProperty(navigator, 'canShare', {value: () => false});
     });
     await receiver.goto(new URL(link.search, base).href, { waitUntil: 'load' });
     assert(await receiver.locator('#caster').isVisible());
@@ -74,6 +153,16 @@ async function verifySharedPlate(browser, base) {
     await receiver.reload({ waitUntil: 'load' });
     assert(await receiver.locator('#plateSharedNotice').isVisible());
     assert.equal(await receiver.locator('#questionInput').inputValue(), '');
+    const staticPlate = new URL(link.search, base);
+    staticPlate.searchParams.set('c', '888888');
+    await receiver.goto(staticPlate.href);
+    await receiver.locator('#openPlateImageBtn').click();
+    const staticImage = await readPlateImage(receiver);
+    assert(await receiver.locator('#plateImageIncludeQuestion').isDisabled());
+    assert(await receiver.locator('#plateImageNoQuestion').isVisible());
+    assert(await receiver.locator('#copyPlateImageBtn').isHidden());
+    assert(await receiver.locator('#sharePlateImageBtn').isHidden());
+    fs.writeFileSync(`test-results/entry/${engine}-plate-static.png`, staticImage.data);
     await receiver.evaluate(() => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
       document.dispatchEvent(new Event('visibilitychange'));
@@ -82,7 +171,10 @@ async function verifySharedPlate(browser, base) {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     assert(await receiver.locator('#castSummary').isHidden());
+    await receiver.locator('#plateImageDialog').waitFor({state: 'hidden'});
+    assert.equal(await receiver.locator('#plateImagePreview').getAttribute('src'), null);
     assert.equal(await receiver.evaluate(() => localStorage.getItem('liuyao_cast_log')), '[1000,2000,3000]');
+    assert.equal(aiRequests, 0);
     await receiver.goto(new URL('?c=897990&t=invalid', base).href);
     assert(await receiver.locator('#castSummary').isHidden());
     assert.equal(await receiver.locator('#plateWrap table').count(), 0);
@@ -276,8 +368,8 @@ try {for(const engine of browserEngines()) {
   assert.deepEqual(errors,[]);report.push({engine,width,reset:'reload-back-short-visit-and-30-minute-return',emptyRecast:'no-confirmation',navigation:'two-primary-and-learning-menu',journal:'modal-and-focus-return',errors});
   await page.close();
  }
- await verifySharedPlate(browser, target || server.resolvedUrls.local[0]);
- console.log(`${engine}: text copy, share across time zones, clipboard fallback and full quota passed`);
+ await verifySharedPlate(browser, target || server.resolvedUrls.local[0], engine);
+ console.log(`${engine}: text, share links, PNG actions, clipboard fallback and full quota passed`);
  }finally{await browser.close();}
 }}finally{await server?.httpServer.close();}
 fs.writeFileSync(`test-results/entry/${target?'production':'local'}.json`,JSON.stringify(report,null,2));console.log(JSON.stringify(report));

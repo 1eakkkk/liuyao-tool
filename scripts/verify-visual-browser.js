@@ -98,7 +98,7 @@ async function inspect(page, scopeSelector) {
         }
       }
     }
-    for (const row of scope.querySelectorAll('.ai-row,.plate-copy-actions,.cast-next-actions,.journal-backup-actions,.confirm-actions,.onboard-actions,.day-lookup-row,.physics-footer,.history-panel')) {
+    for (const row of scope.querySelectorAll('.ai-row,.plate-copy-actions,.cast-next-actions,.plate-image-actions,.plate-image-privacy,.journal-backup-actions,.confirm-actions,.onboard-actions,.day-lookup-row,.physics-footer,.history-panel')) {
       if (!visible(row)) continue;
       const boxes = [...row.children].filter(visible).map(node => ({node, box: node.getBoundingClientRect()}));
       for (let i = 1; i < boxes.length; i++) {
@@ -157,6 +157,11 @@ async function drive(browser, engine, width, theme) {
   const click = selector => page.locator(selector).click();
   const show = selector => page.locator(selector).waitFor({state: 'visible'});
   const hide = selector => page.locator(selector).waitFor({state: 'hidden'});
+  const openImage = () => click('#openPlateImageBtn');
+  const closeImage = async () => {
+    await click('#closePlateImageBtn');
+    await hide('#plateImageDialog');
+  };
   async function capture(state, scope, anchor = scope) {
     await show(scope);
     await page.evaluate(() => document.fonts.ready);
@@ -179,6 +184,7 @@ async function drive(browser, engine, width, theme) {
     await click('.calendar-settings > summary');
     await capture('04-cast-time', '#caster', '.time-tray');
     await selectCastingMode(page, 'all');
+    await page.locator('#castQuestionInput').fill('这个个人项目接下来适合先做哪一步？\n\n我希望先把主要流程用顺，再挑一件容易验证的小改动。也想看看哪些细节值得投入、哪些可以留到以后。');
     await page.emulateMedia({reducedMotion: 'no-preference'});
     await click('#castBtn');
     await page.locator('.physics-inline .coin-face[transform^="matrix"]').first().waitFor();
@@ -191,10 +197,41 @@ async function drive(browser, engine, width, theme) {
     await capture('06-physical-complete', '#caster', '.physics-review > summary');
     await click('.physics-review > summary');
     await capture('07-physical-review', '#caster', '.physics-inline .physics-record');
+    await capture('07a-plate-image-entry', '#caster', '#openPlateImageBtn');
+    await openImage();
+    await show('#downloadPlateImageBtn');
+    await capture('07b-plate-image-preview', '#plateImageDialog', '#plateImageIncludeQuestion');
+    await click('#plateImageIncludeQuestion');
+    await show('#downloadPlateImageBtn');
+    await capture('07c-plate-image-with-question', '#plateImageDialog', '#plateImageIncludeQuestion');
+    await capture('07d-plate-image-save', '#plateImageDialog', '#openPlateImageOriginal');
+    const footerFits = await page.locator('#plateImageActions').evaluate(actions => {
+      const dialog = actions.closest('dialog').getBoundingClientRect();
+      const download = actions.querySelector('#downloadPlateImageBtn').getBoundingClientRect();
+      return download.height >= 44 && download.bottom + 12 <= Math.min(dialog.bottom, innerHeight);
+    });
+    assert(footerFits, 'download touch target has space below it');
+    await closeImage();
 
     await page.goto(share('888888'));
     await capture('08-static-plate', '#caster', '#castSummary');
     assert.equal(await page.locator('#castDiagram .gua-diagram-col').count(), 1);
+    await openImage();
+    await show('#downloadPlateImageBtn');
+    await capture('08a-plate-image-static', '#plateImageDialog', '#plateImageIncludeQuestion');
+    await closeImage();
+    await page.evaluate(() => {
+      const prototype = HTMLCanvasElement.prototype;
+      window.originalPngEncoder = prototype.toBlob;
+      prototype.toBlob = callback => callback(null);
+    });
+    await openImage();
+    await show('#retryPlateImageBtn');
+    await capture('08b-plate-image-encode-error', '#plateImageDialog', '#retryPlateImageBtn');
+    await page.evaluate(() => { HTMLCanvasElement.prototype.toBlob = window.originalPngEncoder; });
+    await click('#retryPlateImageBtn');
+    await show('#downloadPlateImageBtn');
+    await closeImage();
     await page.goto(share('698786'));
     await openDetails('#plateWrap .term-guide details, #plateWrap .plate-calendar');
     await capture('09-moving-plate', '#caster', '#castSummary');

@@ -309,9 +309,10 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
             <div class="plate-copy-actions">
               <button class="ai-btn ghost" id="copyPlateTextBtn" type="button">复制文本排盘</button>
               <button class="ai-btn ghost" id="copyPlateShareBtn" type="button" aria-describedby="plateShareLimit">复制分享链接</button>
+              <button class="ai-btn ghost" id="openPlateImageBtn" type="button" aria-haspopup="dialog" aria-controls="plateImageDialog">分享长图</button>
             </div>
             <p id="plateSharedNotice" class="reading-note plate-share-note" hidden>已加载分享卦盘（仅展示盘面与起卦时间）</p>
-            <p id="plateShareLimit" class="reading-note plate-share-note" hidden>未指定完整起卦时间的卦盘仅支持复制文本。</p>
+            <p id="plateShareLimit" class="reading-note plate-share-note" hidden>复制分享链接需要完整的起卦时间。</p>
             <textarea id="plateCopyFallback" rows="3" readonly hidden aria-label="请手动复制"></textarea>
           </div>
         </div>
@@ -829,6 +830,33 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
       </div>
   </div>
   <p id="journalFeedback" class="toast-pill drawer-toast" role="status" aria-live="polite"></p>
+</dialog>
+
+<dialog id="plateImageDialog" class="plate-image-dialog drawer-panel" aria-labelledby="plateImageTitle">
+  <div class="sheet-grip drawer-grabber" aria-hidden="true"></div>
+  <header class="drawer-header">
+    <h2 id="plateImageTitle">分享长图</h2>
+    <button type="button" id="closePlateImageBtn" class="settings-close" aria-label="关闭长图预览">✕</button>
+  </header>
+  <div class="drawer-body plate-image-body">
+    <div class="plate-image-privacy">
+      <button type="button" class="switch-chip" id="plateImageIncludeQuestion" role="switch" aria-checked="false">
+        <span>包含所问问题</span><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+      </button>
+      <span id="plateImageNoQuestion" hidden>当前未填写问题</span>
+    </div>
+    <p id="plateImageStatus" class="plate-image-status" role="status" aria-live="polite"></p>
+    <button type="button" id="retryPlateImageBtn" class="ai-btn ghost" hidden>重新生成</button>
+    <figure id="plateImageFigure" class="plate-image-figure" hidden>
+      <img id="plateImagePreview" alt="六爻排盘长图">
+      <figcaption><span>手机端如未自动下载，可长按上方图片保存</span><a id="openPlateImageOriginal" target="_blank" rel="noopener">打开原图</a></figcaption>
+    </figure>
+  </div>
+  <footer class="plate-image-actions" id="plateImageActions" hidden>
+    <a id="downloadPlateImageBtn" class="ai-btn primary" download>下载 PNG</a>
+    <button type="button" id="copyPlateImageBtn" class="ai-btn ghost" hidden>复制图片</button>
+    <button type="button" id="sharePlateImageBtn" class="ai-btn ghost" hidden>系统分享</button>
+  </footer>
 </dialog>
 
 <script src="./vendor/cannon.js"></script>
