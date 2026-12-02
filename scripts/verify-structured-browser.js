@@ -1,4 +1,4 @@
-import { browserEngines, launchBrowser, clipboardTestContext } from './browser-test-launch.js';
+import { browserEngines, launchBrowser, clipboardTestContext, selectCastingMode, openAppHelp } from './browser-test-launch.js';
 import { createServer, preview } from 'vite';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
@@ -25,12 +25,12 @@ try {
       await route.fulfill({ status: 200, contentType: 'text/event-stream', body: chunks.map(c => `data: ${JSON.stringify(c)}\n\n`).join('') + 'data: [DONE]\n\n' });
     });
     await page.goto(`${url}?debug=1&ai_input=structured`);
-    if (!(await page.locator('#onboardCloseBtn').isVisible())) await page.locator('#helpFab').click();
+    if (!(await page.locator('#onboardCloseBtn').isVisible())) await openAppHelp(page);
     await page.locator('#onboardCloseBtn').click();
     await page.locator('[data-tab="ai"]').click();
     await page.locator('#questionInput').fill('固定 Phase 4 对照问题');
     await page.locator('[data-tab="caster"]').click();
-    await page.locator('[data-mode="manual"]').click();
+    await selectCastingMode(page,'manual');
     for (const [i, sum] of [7, 8, 9, 7, 6, 8].entries()) await page.locator(`#manualLine${i}`).selectOption(String(sum));
     await page.locator('#manualCastBtn').click();
     await page.locator('[data-tab="ai"]').click();
@@ -54,7 +54,8 @@ try {
     await page.locator('#toggleSettingsBtn, #aiSettings[open] #closeSettingsBtn').last().click();
     await page.locator('#apiKeyInput').fill('synthetic-phase4-key');
     await page.locator('#saveKeyBtn').click();
-    await page.locator('#toggleSettingsBtn, #aiSettings[open] #closeSettingsBtn').last().click();
+    await page.locator('#closeSettingsBtn').click();
+    await page.locator('#aiSettings').waitFor({state:'hidden'});
     const cast = await page.evaluate(() => JSON.parse(localStorage.getItem('liuyao_interpret_history')).at(-1).cast.canonical);
     const send = async (mode, selector, followUp = null) => {
       if (followUp) await page.locator('#followUpInput').fill(followUp);
@@ -81,7 +82,7 @@ try {
     await page.reload();
     assert.equal(await page.locator('#plateWrap table').count(),0);
     assert.equal(await page.locator('#aiResult').textContent(),'');
-    await page.locator('[data-tab="caster"]').click();await page.locator('[data-mode="manual"]').click();
+    await page.locator('[data-tab="caster"]').click();await selectCastingMode(page,'manual');
     for(const [i,sum] of [7,8,9,7,6,8].entries())await page.locator(`#manualLine${i}`).selectOption(String(sum));
     await page.locator('#manualCastBtn').click();
     await page.locator('[data-tab="ai"]').click();

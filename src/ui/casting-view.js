@@ -8,7 +8,7 @@ import { hidePromptExportBoxes } from './ai-view.js';
 import { spiritDotHtml, boldDateHtml, boldPillarsHtml, replayFadeIn } from './helpers.js';
 import { plateWrap } from './dom.js';
 import { pillarsAndKongText } from '../ai/formatter.js';
-import { castQuota } from '../storage/cast-log.js';
+import { castQuota, CAST_COOLDOWN_MAX } from '../storage/cast-log.js';
 import { state } from '../app/state.js';
 import { buildCanonicalCast, toLegacyCast, toPlateLineData, normalizeLegacyCast } from '../core/normalize.js';
 import { buildDateDisplayText } from '../core/ganzhi.js';
@@ -37,6 +37,9 @@ function renderCastQuota(quota = castQuota()){
   if(!el) return;
   el.textContent = castQuotaMessage(quota);
   el.classList.toggle('cast-quota-warn', quota.remaining === 0);
+  for (const badge of document.querySelectorAll('.cast-quota-badge')) {
+    badge.textContent = `余 ${quota.remaining}/${CAST_COOLDOWN_MAX}`;
+  }
 }
 
 

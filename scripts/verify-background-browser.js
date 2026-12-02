@@ -1,3 +1,4 @@
+import { selectCastingMode } from './browser-test-launch.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {chromium,webkit} from 'playwright';
@@ -8,8 +9,15 @@ const server=await preview({preview:{port:4342,strictPort:true}});
 const browser=await (engine==='webkit'?webkit:chromium).launch({headless:true,...(engine==='webkit'?{}:{channel:'msedge'})});
 const url='https://example.org/official',term='某游戏';
 const report=[];fs.mkdirSync('test-results/background-ui',{recursive:true});
+async function openBackground(page) {
+ await page.locator('#bgSwitch').click();
+ await page.waitForFunction(()=>{
+  const fields=document.getElementById('backgroundFields');
+  return !fields.inert && getComputedStyle(fields).opacity==='1' && fields.clientHeight>0;
+ });
+}
 try{for(const width of [1280,390,320]){
- const context=await browser.newContext({viewport:{width,height:1000}}),page=await context.newPage(),errors=[],requests=[];
+ const context=await browser.newContext({viewport:{width,height:1000},reducedMotion:'reduce'}),page=await context.newPage(),errors=[],requests=[];
  let searches=0,reads=0,delay=false;
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>localStorage.setItem('liuyao_deepseek_api_key','test-only'));
@@ -36,15 +44,19 @@ try{for(const width of [1280,390,320]){
  });
  await page.goto(server.resolvedUrls.local[0]);
  if(await page.locator('#onboardCloseBtn').isVisible())await page.locator('#onboardCloseBtn').click();
- await page.locator('[data-tab="caster"]').click();await page.locator('[data-mode="manual"]').click();
+ await page.locator('[data-tab="caster"]').click();await selectCastingMode(page,'manual');
  for(let i=0;i<6;i++)await page.locator(`#manualLine${i}`).selectOption(i===0?'6':'8');
  await page.locator('#manualCastBtn').click();await page.locator('[data-tab="ai"]').click();
  await page.locator('#questionInput').fill('请给两项建议，关于游戏练习，不预测。');await page.locator('#readingMode').selectOption('structured');
- await page.locator('#backgroundCheck > summary').click();
+ await openBackground(page);
  assert(!(await page.locator('#backgroundConfirmLabel').isVisible()));
  await page.evaluate(()=>localStorage.setItem('liuyao_deepseek_api_key','test-only'));
- await page.locator('#backgroundSubject').fill(term);await page.locator('#backgroundSearchBtn').click();
- await page.locator('#backgroundConfirmLabel').waitFor();
+ await page.locator('#backgroundSubject').fill(term);
+ assert.equal(await page.locator('#backgroundSubject').inputValue(),term);
+ await page.locator('#backgroundSearchBtn').click();
+ await page.locator('#backgroundConfirmLabel').waitFor().catch(async error=>{
+  throw new Error(`Background at ${width}px: ${await page.locator('#backgroundStatus').textContent()} (${searches} searches, ${reads} reads)`,{cause:error});
+ });
  assert.equal(searches,1);assert.equal(reads,1);assert.equal(await page.locator('#backgroundSources img').count(),0);
  // Unconfirmed search stays out of the exported prompt.
  await page.locator('#promptBtn').click();
@@ -57,7 +69,7 @@ try{for(const width of [1280,390,320]){
  assert(!input.bases.some(e=>e.id.startsWith('web:')));
  await page.locator('#backgroundSources details').evaluate(n=>n.open=true);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
- await page.locator('#backgroundCheck').screenshot({path:`test-results/background-ui/${engine}-${width}.png`});
+ await page.locator('#backgroundFields').screenshot({path:`test-results/background-ui/${engine}-${width}.png`});
  // Editing the question invalidates approval; explicit reapproval binds the new question.
  await page.locator('#questionInput').fill('请给两项建议，关于新的游戏练习，不预测。');assert(!(await page.locator('#backgroundConfirm').isChecked()));
  await page.locator('#backgroundConfirm').check();await page.locator('#interpretBtn').click();
@@ -70,7 +82,7 @@ try{for(const width of [1280,390,320]){
  assert(!(await page.locator('#backgroundConfirm').isChecked()));assert.equal(await page.locator('#backgroundSources').textContent(),'');
  // Aborted late requests must not resurrect sources or auto-retry.
  await page.locator('[data-tab="ai"]').click();await page.locator('#readingMode').selectOption('structured');
- await page.locator('#backgroundCheck').evaluate(n=>n.open=true);await page.locator('#backgroundSubject').fill(term);
+ await openBackground(page);await page.locator('#backgroundSubject').fill(term);
  delay=true;await page.locator('#backgroundSearchBtn').click();await page.locator('#backgroundClear').click();
  await page.waitForFunction(()=>!document.getElementById('backgroundSearchBtn').disabled);
  assert.equal(await page.locator('#backgroundSources').textContent(),'');assert(!(await page.locator('#backgroundConfirmLabel').isVisible()));

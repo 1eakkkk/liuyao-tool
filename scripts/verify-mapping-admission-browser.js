@@ -1,3 +1,4 @@
+import { selectCastingMode } from './browser-test-launch.js';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {chromium,webkit} from 'playwright';
@@ -14,9 +15,9 @@ function reply(input){
  return base;
 }
 try{for(const width of [1280,390,320])for(const mapped of [false,true]){
- const context=await browser.newContext({viewport:{width,height:950}}),page=await context.newPage(),errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));
+ const context=await browser.newContext({viewport:{width,height:950},reducedMotion:'reduce'}),page=await context.newPage(),errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('https://api.deepseek.com/**',async route=>{const body=route.request().postDataJSON(),input=JSON.parse(body.messages[1].content);requests.push(body);assert.equal(input.conversation.basis_policy,4);assert(body.tools[0].function.strict);await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({choices:[{index:0,finish_reason:'tool_calls',message:{role:'assistant',content:null,tool_calls:[{id:'mapping-mock',type:'function',function:{name:'submit_reading',arguments:JSON.stringify(reply(input))}}]}}],usage:{prompt_tokens:20,completion_tokens:30}})});});
- await page.goto(target,{waitUntil:'domcontentloaded'});await page.locator('[data-mode="manual"]').click();
+ await page.goto(target);await selectCastingMode(page,'manual');
  for(const [i,sum] of (mapped?[7,7,8,8,8,8]:[7,8,7,8,8,9]).entries())await page.locator(`#manualLine${i}`).selectOption(String(sum));await page.locator('#manualCastBtn').click();
  await page.locator('[data-tab="ai"]').click();await page.locator('#questionInput').fill(mapped?'他能否帮助我整理旧书？':(width===390?'我今天打了五注双色球，这个彩票中奖的可能大不大？':'这个网页能火吗？'));await page.locator('#readingMode').selectOption('structured');await page.locator('#promptBtn').click();
  if(!mapped){
@@ -27,6 +28,7 @@ try{for(const width of [1280,390,320])for(const mapped of [false,true]){
   await page.locator('#readingLocalFacts > summary').click();assert.equal(await page.locator('#readingLocalFacts li').count(),6);
   assert.equal(requests.length,0,'Unsupported export must not call provider without a Key');
   await page.locator('#toggleSettingsBtn').click();await page.locator('#apiKeyInput').fill('TEST_ONLY');await page.locator('#saveKeyBtn').click();await page.locator('#closeSettingsBtn').click();
+    await page.locator('#aiSettings').waitFor({state:'hidden'});
   await page.locator('#interpretBtn').click();await page.locator('#readingAvailability').waitFor();assert.equal(requests.length,0,'Unsupported API must not call provider with a Key');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
   await page.screenshot({path:`${dir}/${local?'local':'production'}-${engine}-${width}-uncovered.png`});
@@ -34,20 +36,25 @@ try{for(const width of [1280,390,320])for(const mapped of [false,true]){
   await page.reload({waitUntil:'domcontentloaded'});assert.equal(await page.locator('#readingAvailability').count(),0);assert.equal(await page.locator('#questionInput').inputValue(),'');
   const oldText='当前依据不足，不能据此判断目标能否达成。\n\n当前取法覆盖不足，不能据此判断目标能否达成。未核对的象意假设不参与主判断。\n\n一般建议：原回复 <img src=x>';
   const oldRecord={id:'old-unavailable',ts:Date.now(),readingMode:'structured',type:'structured',question:'旧问题',turns:[{role:'user',text:'旧问题'},{role:'assistant',text:oldText}]};
-  await page.evaluate(record=>localStorage.setItem('liuyao_interpret_history',JSON.stringify([record])),oldRecord);await page.reload();await page.locator('[data-tab="ai"]').click();await page.locator('#toggleHistoryBtn').click();await page.locator('.history-item-head').first().click();
-  const oldBody=page.locator('.history-item-body').first();assert((await oldBody.textContent()).includes('模式支持范围'));assert.equal(await oldBody.locator('img').count(),0);assert.equal(await oldBody.locator('.history-long-turn').evaluate(n=>n.open),false);
+  await page.evaluate(record=>localStorage.setItem('liuyao_interpret_history',JSON.stringify([record])),oldRecord);await page.reload();await page.locator('[data-tab="ai"]').click();await page.locator('#openJournalBtn').click();await page.locator('.history-item-head').first().click();
+  const oldBody=page.locator('.history-item-body').first();assert((await oldBody.textContent()).includes('旧版解读记录'));assert.equal(await oldBody.locator('img').count(),0);assert.equal(await oldBody.locator('.history-long-turn').evaluate(n=>n.open),false);
   await oldBody.locator('.history-long-turn > summary').click();assert((await oldBody.locator('.history-turn-assistant').textContent()).includes(oldText));assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('liuyao_interpret_history'))[0].turns[1].text),oldText);
   reports.push({width,engine,mapped,api:'blocked-before-call',export:'blocked',localFacts:true,explicitSwitch:true,oldHistoryPreserved:true,errors});await context.close();continue;
  }
  const input=extract(await page.locator('#readingPrompt').inputValue());assert.equal(input.conversation.basis_policy,4);assert.equal(input.admitted_mappings.length,mapped?1:0);if(!mapped)assert.deepEqual(input.bases,[]);
  await page.locator('#readingPaste').fill(JSON.stringify(reply(input)));await page.locator('#readingComplete').check();await page.locator('#readingImport').click();
  assert((await page.locator('#readingTurns h2').first().textContent()).includes('条件性观察'));
- assert((await page.locator('#readingStatus').textContent()).includes('通过'));assert((await page.locator('#readingTurns').textContent()).includes(mapped?'条件尚未确认':'取法覆盖不足'));
+ assert(await page.locator('#readingStatus.reading-status-complete').isVisible());assert((await page.locator('#readingTurns').textContent()).includes(mapped?'条件尚未确认':'取法覆盖不足'));
  if(mapped){await page.locator('#readingTurns details').first().evaluate(n=>n.open=true);assert((await page.locator('#readingTurns').textContent()).includes('取法来源'));}
  await page.locator('#toggleSettingsBtn').click();await page.locator('#apiKeyInput').fill('TEST_ONLY');await page.locator('#saveKeyBtn').click();await page.locator('#closeSettingsBtn').click();
- await page.locator('#readingFollow').fill(mapped?'他能否帮助我整理旧书？':'我已部署免费网页，仅供自己和朋友娱乐，是否适合继续维护？');await page.locator('#readingFollowApi').click();await page.waitForFunction(()=>document.querySelectorAll('#readingTurns article').length===2);assert.equal(requests.length,1);assert((await page.locator('#readingStatus').textContent()).includes('通过'));
+    await page.locator('#aiSettings').waitFor({state:'hidden'});
+ await page.locator('#readingFollow').fill(mapped?'他能否帮助我整理旧书？':'我已部署免费网页，仅供自己和朋友娱乐，是否适合继续维护？');await page.locator('#readingFollowApi').click();
+ await page.waitForFunction(()=>document.querySelectorAll('#readingTurns article').length===2).catch(async error=>{
+  throw new Error(`Follow-up at ${width}px: ${await page.locator('#readingStatus').textContent()} (${requests.length} requests)`,{cause:error});
+ });
+ assert.equal(requests.length,1);assert(await page.locator('#readingStatus.reading-status-complete').isVisible());
  await page.locator('#readingFollow').fill('这个网页能火吗？');await page.locator('#readingFollowApi').click();await page.locator('#readingAvailability').waitFor();assert.equal(requests.length,1,'Unsupported followup does not call provider');assert.equal(await page.locator('#readingTurns article').count(),2,'Existing turns remain visible');
- await page.reload({waitUntil:'domcontentloaded'});await page.locator('[data-tab="ai"]').click();await page.locator('#toggleHistoryBtn').click();await page.locator('.history-item-head').first().click();assert((await page.locator('.history-item-body').first().textContent()).includes(mapped?'条件尚未确认':'取法覆盖不足'));
+ await page.reload({waitUntil:'domcontentloaded'});await page.locator('[data-tab="ai"]').click();await page.locator('#openJournalBtn').click();await page.locator('.history-item-head').first().click();assert((await page.locator('.history-item-body').first().textContent()).includes(mapped?'条件尚未确认':'取法覆盖不足'));
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);await page.screenshot({path:`${dir}/${local?'local':'production'}-${engine}-${width}-${mapped?'admitted':'uncovered'}.png`});reports.push({width,engine,mapped,api:'mocked',export_import:true,history:true,errors});await context.close();
 }}finally{await browser.close();}
 fs.writeFileSync(`${dir}/${local?'local':'production'}-${engine}-report.json`,JSON.stringify(reports,null,2)+'\n');console.log(JSON.stringify({passed:reports.length,engine,api:'mocked'}));

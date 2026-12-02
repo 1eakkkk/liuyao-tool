@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { preview } from 'vite';
-import {browserEngines,launchBrowser,openAppHelp} from './browser-test-launch.js';
+import {browserEngines,launchBrowser,openAppHelp, selectCastingMode } from './browser-test-launch.js';
 const target = process.argv[2];
 const server = target ? null : await preview({ preview: { port: 4336, strictPort: true } });
 const url = target || server.resolvedUrls.local[0];
@@ -17,7 +17,7 @@ try {
     await page.route('https://api.deepseek.com/**', route => { requests.push(route.request().url()); return route.abort(); });
     await page.goto(url); if (!(await page.locator('#onboardCloseBtn').isVisible())) await openAppHelp(page);
     await page.locator('#onboardCloseBtn').click();
-    await page.locator('[data-tab="caster"]').click(); await page.locator('[data-mode="manual"]').click();
+    await page.locator('[data-tab="caster"]').click(); await selectCastingMode(page,'manual');
     assert(await page.locator('#factCheckPanel').isHidden());
     for (let i = 0; i < 6; i++) await page.locator(`#manualLine${i}`).selectOption('8');
     await page.locator('#manualCastBtn').click();

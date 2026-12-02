@@ -1,3 +1,4 @@
+import { setAccordion } from './disclosure.js';
 import {renderRegistrationLibrary} from './judgment-registration.js';
 import { toLegacyCast } from '../core/normalize.js';
 import {upgradeOverviewText} from '../core/overview.js';
@@ -180,7 +181,7 @@ function renderHistory(){
     const groupHeading = group !== lastGroup ? `<h4 class="history-group-title">${group}</h4>` : '';
     lastGroup = group;
     return `${groupHeading}
-    <div class="history-item" data-id="${escapeHtml(String(r.id))}">
+    <div class="history-item journal-entry" data-id="${escapeHtml(String(r.id))}">
       <button type="button" class="history-item-head" data-action="toggle" aria-expanded="false" aria-controls="history-body-${index}">
         <span class="history-item-q">${escapeHtml(firstQuestion)}</span>
         ${r.readingMode === 'structured' ? '<span class="history-item-tag">结构化</span>' : ''}${tagHtml}
@@ -188,8 +189,8 @@ function renderHistory(){
       </button>
       <div class="history-item-meta">${metaText}</div>
       ${plainExcerpt ? `<div class="history-preview">${escapeHtml(plainExcerpt)}${plainExcerpt.length >= 120 ? '…' : ''}</div>` : ''}
-      <div id="history-body-${index}" class="history-item-body" tabindex="0" role="region" aria-label="历史记录详情，可滚动">${questionHtml}${restTurnsHtml}${customConfigHtml}${feedbackHtml(r, feedback)}${plateHtml}</div>
-      <button type="button" class="history-item-del" data-action="delete">删除这条</button>
+      <div class="history-fold accordion-expand" inert><div class="accordion-inner"><div id="history-body-${index}" class="history-item-body" tabindex="0" role="region" aria-label="历史记录详情，可滚动">${questionHtml}${restTurnsHtml}${customConfigHtml}${feedbackHtml(r, feedback)}${plateHtml}</div></div></div>
+      <button type="button" class="history-item-del ghost-action ghost-danger" data-action="delete">删除这条</button>
     </div>
   `;
   }).join('');
@@ -197,6 +198,7 @@ function renderHistory(){
     const view = views.get(item.dataset.id);
     if (view) {
       item.classList.toggle('expanded', view.expanded);
+      setAccordion(item.querySelector('.history-fold'), view.expanded, true);
       item.querySelector('.history-item-head').setAttribute('aria-expanded', String(view.expanded));
       for (const details of item.querySelectorAll('details')) details.open = view.open.includes(details.dataset.view);
       item.querySelector('.history-item-body').scrollTop = view.scroll;

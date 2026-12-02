@@ -1,7 +1,7 @@
 import { selectedRulesMode, buildRulesPair, buildRulesExportPrompt } from '../ai/rules-input.js';
 import { initializeReading, readingSelected, startReading, clearReading } from '../ui/reading.js';
 import {selectedBackground} from '../ui/background.js';
-import { bindDisclosure } from '../ui/disclosure.js';
+import { bindDisclosure, setAccordion } from '../ui/disclosure.js';
 import { showRulesExportComparison } from '../ui/rules-debug.js';
 import { buildPairedPromptExports, buildStructuredExportPrompt } from '../ai/exports.js';
 import { showAiExportComparison } from '../ui/ai-debug.js';
@@ -12,19 +12,20 @@ import { decodePlateShare, initializePlateShare, updatePlateShare } from '../ui/
 import { cx, cy, R, pos, arcPath, activateWxNode } from '../ui/basics.js';
 import { buildManualLinesUI, resetManualLines, validateManualLines, renderManualPreview, performManualCast } from '../ui/manual-cast.js';
 import { isLifespanQuestion, isSameQuestion, checkCastQuota, guardBeforeCast } from '../app/question.js';
-import { castInputFromEvent, performBackgroundCast, performCast } from '../ui/physics-view.js';
+import { castInputFromEvent, performBackgroundCast, performCast, performQuickCast } from '../ui/physics-view.js';
 import { renderCastCalendarSummary, renderCastQuota, renderPlate, renderPlateFromCastData } from '../ui/casting-view.js';
 import { resetConversation, updateHistorySession } from '../app/conversation.js';
 import { renderStats, renderHistory } from '../ui/history-view.js';
 import { bindFeedback } from '../ui/outcome-feedback.js';
 import { tabButtons, switchTab } from '../ui/navigation.js';
-import { renderConversation, withThinkingIndicator, renderLive, hidePromptExportBoxes, showStopBtn, hideStopBtn, showPromptOutput } from '../ui/ai-view.js';
+import { workbenchOpen, focusWorkbenchPlate } from '../ui/workbench.js';
+import { renderConversation, finishLiveFailure, withThinkingIndicator, renderLive, hidePromptExportBoxes, showStopBtn, hideStopBtn, showPromptOutput } from '../ui/ai-view.js';
 import { activeProvider, providerDisplayName, providerReady } from '../ai/provider.js';
 import { syncSelects } from '../ui/selects.js';
 import { initializeProviderSettings, updateApiKeyStatus, refreshPriceOverridePlaceholders, fillPriceOverrideInputs, lockApiKeyInput, unlockApiKeyInput } from '../ui/settings.js';
-import { showToast, showConfirm, ONBOARD_KEY, updateOnboardFade, openOnboard, closeOnboard } from '../ui/dialogs.js';
-import { bindCharCounter, copyTextToClipboard, replayFadeIn } from '../ui/helpers.js';
-import { svg, dayGanzhiSelect, dayLookupDateInput, castBtn, plateWrap, castModeToggle, systemCastPanel, manualCastPanel, manualCastBtn, onboardCloseBtn, helpFab, onboardScroll, questionInput, questionCharCounter, interpretBtn, aiStatus, aiResult, aiMeta, copyRow, copyResultBtn, copyAllBtn, clearResultBtn, promptBtn, promptOutputBox, promptOutputText, copyPromptBtn, closePromptBtn, promptExtraTools, promptExtraToggle, cleanupInputText, cleanupOutputText, cleanupRunBtn, cleanupCopyRow, copyCleanupBtn, followUpExportInput, followUpExportOutput, followUpExportBtn, followUpExportCopyRow, copyFollowUpExportBtn, followUpBox, followUpInput, followUpCharCounter, followUpBtn, followUpStatus, stopGenBtn, toggleSettingsBtn, aiSettings, apiKeyInput, saveKeyBtn, clearKeyBtn, styleSelect, customStyleWrap, customStyleInput, roleSelect, roleHint, customRoleWrap, customRoleInput, effortSelect, modelSelect, priceHit, priceMiss, priceOutput, savePriceOverrideBtn, resetPriceOverrideBtn, gotoAiTabBtn, toggleHistoryBtn, historyPanel, historyList, clearHistoryBtn } from '../ui/dom.js';
+import { showToast, showConfirm, ONBOARD_KEY, updateOnboardFade, openOnboard, closeOnboard, bindSheet, bindSheetGrip } from '../ui/dialogs.js';
+import { bindCharCounter, copyTextToClipboard } from '../ui/helpers.js';
+import { svg, dayGanzhiSelect, dayLookupDateInput, castBtn, plateWrap, castModeToggle, systemCastPanel, manualCastPanel, manualCastBtn, onboardCloseBtn, helpFab, onboardScroll, questionInput, questionCharCounter, interpretBtn, aiStatus, aiResult, aiMeta, copyRow, copyResultBtn, copyAllBtn, clearResultBtn, promptBtn, promptOutputBox, promptOutputText, copyPromptBtn, closePromptBtn, promptExtraTools, promptExtraToggle, cleanupInputText, cleanupOutputText, cleanupRunBtn, cleanupCopyRow, copyCleanupBtn, followUpExportInput, followUpExportOutput, followUpExportBtn, followUpExportCopyRow, copyFollowUpExportBtn, followUpBox, followUpInput, followUpCharCounter, followUpBtn, followUpStatus, stopGenBtn, toggleSettingsBtn, aiSettings, apiKeyInput, saveKeyBtn, clearKeyBtn, styleSelect, customStyleWrap, customStyleInput, roleSelect, roleHint, customRoleWrap, customRoleInput, effortSelect, modelSelect, priceHit, priceMiss, priceOutput, savePriceOverrideBtn, resetPriceOverrideBtn, gotoAiTabBtn, historyList, clearHistoryBtn } from '../ui/dom.js';
 import { interpretWithProvider, followUpWithProvider } from '../ai/conversation-provider.js';
 import { formatCastDataForAI } from '../ai/formatter.js';
 import { resultUsageText } from '../ai/client.js';
@@ -101,8 +102,14 @@ window.updateCurrentCastStatus = function(){
   renderCastCalendarSummary(plateReady ? castStore.canonical.calendar : null);
   updatePlateShare(plateReady ? castStore.canonical : null);
   if(d && d.guaName){
-    const bianText = d.bianGuaName && d.bianGuaName !== d.guaName ? ` → 变卦 ${d.bianGuaName}` : '';
-    currentCastSummary.textContent = `本卦 ${d.guaName}${bianText}`;
+    const main = document.createElement('span');
+    main.textContent = `本卦 ${d.guaName}`;
+    currentCastSummary.replaceChildren(main);
+    if (d.bianGuaName && d.bianGuaName !== d.guaName) {
+      const changed = document.createElement('span');
+      changed.textContent = `→ 变卦 ${d.bianGuaName}`;
+      currentCastSummary.append(' ', changed);
+    }
     workspaceResetNotice.hidden = true;
     box.style.display = 'flex';
   } else {
@@ -111,8 +118,17 @@ window.updateCurrentCastStatus = function(){
     document.getElementById('castDiagram').replaceChildren();
   }
 };
-tabButtons.forEach((btn, i)=>{
-  btn.addEventListener('click',(e)=> switchTab(btn.dataset.tab, {animate:e.detail > 0}));
+tabButtons.forEach(btn=>{
+  btn.addEventListener('click', event => {
+    switchTab(btn.dataset.tab, {animate:event.detail > 0});
+    if (event.detail > 0 && workbenchOpen()) {
+      if (btn.dataset.tab === 'caster') focusWorkbenchPlate();
+      if (btn.dataset.tab === 'ai') {
+        questionInput.focus({preventScroll:true});
+        questionInput.scrollIntoView({block:'nearest', behavior:'instant'});
+      }
+    }
+  });
   // 左右方向键 / Home / End 在标签之间移动焦点并直接切换面板（标准tablist行为，
   // 不需要用户额外按Tab/Enter）；上下方向键留给页面自身滚动，不拦截。
   btn.addEventListener('keydown', (e)=>{
@@ -170,12 +186,20 @@ svg.querySelectorAll('.wx-node').forEach(node=>{
 });
 dayGanzhiSelect.innerHTML = JIAZI60.map((d,i)=>`<option value="${i}">${d.label}</option>`).join('');
 const dayLookupTimeInput = document.getElementById('dayLookupTime');
+const calendarSettings = document.querySelector('.calendar-settings');
+const castTimeValue = document.getElementById('castTimeValue');
+function renderCastTimeChoice() {
+  const dayLabel = dayGanzhiSelect.selectedOptions[0]?.textContent;
+  castTimeValue.textContent = state.daySelectionMode === 'date' ? dayLookupDateInput.value
+    : state.daySelectionMode === 'manual' ? `日柱 · ${dayLabel}` : '此刻';
+}
 function resetCastCalendar() {
   state.knownCastDate = null;
   state.daySelectionMode = 'auto';
   dayLookupDateInput.value = '';
   dayLookupTimeInput.value = '';
   dayGanzhiSelect.value = String(getTodayJiaziIndex());
+  renderCastTimeChoice();
 }
 
 // ---- 年月时柱/日期显示要用哪个"时刻"算：默认是null，表示用renderPlate()里现取的
@@ -187,7 +211,10 @@ function resetCastCalendar() {
 // 本身是模糊的（六十天一轮回，没法反推唯一对应哪一天），没法再关联到具体日期。
 
 
-dayGanzhiSelect.addEventListener('change', ()=>{state.knownCastDate=null;state.daySelectionMode='manual';dayLookupDateInput.value='';dayLookupTimeInput.value='';});
+dayGanzhiSelect.addEventListener('change', ()=>{
+  state.knownCastDate=null;state.daySelectionMode='manual';dayLookupDateInput.value='';dayLookupTimeInput.value='';
+  renderCastTimeChoice();
+});
 if(dayLookupDateInput){
   dayLookupDateInput.addEventListener('change', ()=>{
     const v = dayLookupDateInput.value; // "YYYY-MM-DD"
@@ -200,6 +227,7 @@ if(dayLookupDateInput){
     dayGanzhiSelect.value = String(getTodayJiaziIndex(picked));
     state.knownCastDate = picked; state.daySelectionMode='date';
     const time=dayLookupTimeInput.value;if(time){const [h,min]=time.split(':').map(Number);state.knownCastDate.setHours(h,min);}
+    renderCastTimeChoice();
     showToast(`已按 ${v} 反查并选中日柱：${JIAZI60[getTodayJiaziIndex(picked)].label}`);
   });
 }
@@ -230,9 +258,10 @@ castBtn.addEventListener('click', async (event)=>{
   followUpBtn.disabled = true;
   clearResultBtn.disabled = true;
   try{
-    await performCast({ clearQuestionOnCommit: !!castStore.legacy }, event);
+    const cast = castPace.value === 'quick' ? performQuickCast : performCast;
+    await cast({ clearQuestionOnCommit: !!castStore.legacy }, event);
   }catch(e){
-    showToast(e.message, 'error');
+    showToast(e.message, e.name === 'AbortError' ? 'info' : 'error');
   }finally{
     castBtn.disabled=false;
     modeButtons.forEach(button=>{button.disabled=false;});
@@ -245,17 +274,44 @@ castBtn.addEventListener('click', async (event)=>{
 });
 buildManualLinesUI();
 
+const modeSettings = castModeToggle.closest('details');
+const modeSummary = document.getElementById('castModeTile');
+const castPace = document.getElementById('castPace');
+const castModeValue = document.getElementById('castModeValue');
+const castModeChoices = [...castModeToggle.querySelectorAll('.mode-btn')];
+function renderCastModeChoice() {
+  for (const choice of castModeChoices) {
+    const selected = choice.dataset.mode === state.castMode &&
+      (state.castMode === 'manual' || choice.dataset.pace === castPace.value);
+    choice.setAttribute('aria-pressed', String(selected));
+    if (selected) castModeValue.textContent = choice.querySelector('strong').textContent;
+  }
+}
+castPace.addEventListener('change', renderCastModeChoice);
+modeSettings.parentElement.addEventListener('keydown', event => {
+  const opened = event.target.closest('details[open]');
+  if (opened && event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('.select-menu')) {
+    event.preventDefault();
+    opened.open = false;
+    opened.querySelector('summary').focus({ preventScroll: true });
+  }
+});
+
 castModeToggle.addEventListener('click', (e)=>{
   const btn = e.target.closest('.mode-btn');
   if(!btn) return;
   if(btn.dataset.mode==='manual') document.querySelector('.physics-inline .physics-close')?.click();
   state.castMode = btn.dataset.mode;
-  for(const mode of castModeToggle.querySelectorAll('.mode-btn')) {
-    mode.classList.toggle('active', mode === btn);
-    mode.setAttribute('aria-pressed', String(mode === btn));
+  const manual = state.castMode === 'manual';
+  if (!manual) castPace.value = btn.dataset.pace;
+  renderCastModeChoice();
+  systemCastPanel.hidden = manual;
+  setAccordion(manualCastPanel, manual);
+  manualCastBtn.hidden = !manual;
+  if (!manual) {
+    modeSettings.open = false;
+    modeSummary.focus({ preventScroll: true });
   }
-  systemCastPanel.style.display = state.castMode === 'system' ? '' : 'none';
-  manualCastPanel.style.display = state.castMode === 'manual' ? '' : 'none';
   // 切到"线下摇卦"时顺手刷新一次预览——但只在右边此刻还没有一份"摇卦/生成排盘"摇出来的
   // 真实结果时才刷（判断依据：.plate下唯一的子元素还是最初的占位提示文字，或者就是
   // 我们自己这份预览本身）。如果右边正摆着一份真实结果，说明用户是切过去核对/对比的，
@@ -339,9 +395,11 @@ if(gotoAiTabBtn){
   gotoAiTabBtn.addEventListener('click', ()=>{
     switchTab('ai');
     questionInput.focus({preventScroll:true});
+    if (workbenchOpen()) questionInput.scrollIntoView({block:'nearest', behavior:'instant'});
   });
 }
 document.getElementById('viewCurrentCastBtn').addEventListener('click', ()=>{
+  if (workbenchOpen()) { focusWorkbenchPlate(); return; }
   switchTab('caster');
   if (!plateWrap.querySelector('table')) renderPlateFromCastData(castStore.canonical, castStore.question, castStore.time);
   const summary = document.getElementById('castSummary');
@@ -349,6 +407,8 @@ document.getElementById('viewCurrentCastBtn').addEventListener('click', ()=>{
   summary.scrollIntoView({block:'start',behavior:'instant'});
 });
 document.getElementById('newCastBtn').addEventListener('click', ()=>{
+  if (workbenchOpen() && !document.getElementById('caster').classList.contains('active')) switchTab('caster', {animate:false});
+  if (state.castMode === 'manual') modeSettings.open = true;
   document.querySelector('.question-composer').scrollIntoView({block:'start',behavior:'instant'});
   document.getElementById(state.castMode === 'manual' ? 'manualLine0-trigger' : 'castQuestionInput')
     .focus({preventScroll:true});
@@ -392,29 +452,38 @@ modelSelect.addEventListener('change', ()=>{
 
 let settingsScrollStyle = '';
 let settingsTrigger = toggleSettingsBtn;
+const headerSettingsBtn = document.getElementById('openSettingsBtn');
+const settingsSheet = bindSheet(aiSettings);
 function openSettings(trigger = toggleSettingsBtn, focusTarget = document.getElementById('closeSettingsBtn')) {
   settingsTrigger = trigger;
   trigger.focus({preventScroll:true});
-  settingsScrollStyle = document.documentElement.style.overflow;
-  document.documentElement.style.overflow = 'hidden';
+  if (!aiSettings.open) {
+    settingsScrollStyle = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+  }
   document.getElementById('settingsFeedback').textContent = '';
-  aiSettings.showModal();
+  settingsSheet.open();
   toggleSettingsBtn.setAttribute('aria-expanded', 'true');
+  headerSettingsBtn.setAttribute('aria-expanded', 'true');
   focusTarget.focus({preventScroll:true});
 }
+const closeSettings = settingsSheet.close;
 toggleSettingsBtn.addEventListener('click', ()=>{
-  if (aiSettings.open) { aiSettings.close(); return; }
+  if (aiSettings.open) { closeSettings(); return; }
   openSettings();
 });
-document.getElementById('closeSettingsBtn').addEventListener('click', ()=>aiSettings.close());
+headerSettingsBtn.addEventListener('click', () => openSettings(headerSettingsBtn));
+document.getElementById('closeSettingsBtn').addEventListener('click', closeSettings);
+bindSheetGrip(aiSettings, closeSettings);
 aiSettings.addEventListener('close', ()=>{
   document.documentElement.style.overflow = settingsScrollStyle;
   toggleSettingsBtn.setAttribute('aria-expanded', 'false');
+  headerSettingsBtn.setAttribute('aria-expanded', 'false');
   settingsTrigger.focus({preventScroll:true});
 });
 aiSettings.addEventListener('click', event=>{
   const rect=aiSettings.getBoundingClientRect();
-  if(event.target===aiSettings && (event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom)) aiSettings.close();
+  if(event.target===aiSettings && (event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom)) closeSettings();
 });
 
 saveKeyBtn.addEventListener('click', ()=>{
@@ -438,15 +507,6 @@ clearKeyBtn.addEventListener('click', ()=>{
   showToast('Key 已清除，可以重新粘贴新的了');
 });
 
-toggleHistoryBtn.addEventListener('click', (event)=>{
-  historyPanel.classList.toggle('open');
-  toggleHistoryBtn.setAttribute('aria-expanded', historyPanel.classList.contains('open') ? 'true' : 'false');
-  if(historyPanel.classList.contains('open')) {
-    renderHistory();
-    if (event.detail > 0) replayFadeIn(historyPanel);
-  }
-});
-
 historyList.addEventListener('click', async (e)=>{
   const actionEl = e.target.closest('[data-action]');
   if(!actionEl) return;
@@ -455,7 +515,7 @@ historyList.addEventListener('click', async (e)=>{
   if(actionEl.dataset.action === 'toggle'){
     item.classList.toggle('expanded');
     actionEl.setAttribute('aria-expanded', String(item.classList.contains('expanded')));
-    if (item.classList.contains('expanded') && e.detail > 0) replayFadeIn(item.querySelector('.history-item-body'));
+    setAccordion(item.querySelector('.history-fold'), item.classList.contains('expanded'));
   }else if(actionEl.dataset.action === 'delete'){
     actionEl.focus({preventScroll:true});
     if(!(await showConfirm('删除这条解读记录？删除后无法恢复。已保存的判断登记与结果反馈会保留，可在历史顶部导出。',{title:'删除记录',okText:'删除',cancelText:'保留'}))) return;
@@ -522,9 +582,15 @@ window.addEventListener('storage', (e)=>{
 initializeReading();
 const readingModeChoice = document.getElementById('readingMode');
 const readingInputStatus = document.getElementById('readingInputStatus');
-readingModeChoice.addEventListener('change', () => { readingInputStatus.textContent = ''; });
-questionInput.addEventListener('input', () => {
+const readingModeHint = document.getElementById('readingModeHint');
+const readingQuestionStatus = document.getElementById('readingQuestionStatus');
+readingModeChoice.addEventListener('change', () => {
   readingInputStatus.textContent = '';
+  readingModeHint.hidden = !!readingModeChoice.value;
+});
+questionInput.addEventListener('input', () => {
+  readingQuestionStatus.textContent = '';
+  questionInput.removeAttribute('aria-invalid');
   if (questionInput.value) workspaceResetNotice.hidden = true;
 });
 const emptyPlateMarkup = document.querySelector('#plateWrap .placeholder')?.outerHTML || '';
@@ -534,6 +600,8 @@ function resetEntryDrafts() {
   resetConversation();
   castStore.canonical = null; castStore.question = ''; castStore.time = null;
   resetCastCalendar();
+  modeSettings.open = false;
+  calendarSettings.open = false;
   workspaceResetNotice.hidden = true;
   workspaceResetNotice.textContent = '';
   hidePromptExportBoxes();
@@ -702,12 +770,13 @@ copyFollowUpExportBtn.addEventListener('click', ()=>{
 function readQuestionForReading() {
   if (!readingModeChoice.value) {
     readingInputStatus.textContent = '请先选择解读方式。';
-    document.getElementById('readingMode-trigger').focus();
+    document.querySelector('#readModeTabs button').focus();
     return null;
   }
   const question = questionInput.value.trim();
   if (!question) {
-    readingInputStatus.textContent = '请先填写想问的问题。';
+    readingQuestionStatus.textContent = '请先填写想问的问题。';
+    questionInput.setAttribute('aria-invalid', 'true');
     questionInput.focus();
     return null;
   }
@@ -870,7 +939,7 @@ interpretBtn.addEventListener('click', async (event)=>{
   }catch(e){
     const msg = e.message || '出错了，再试一次';
     aiStatus.textContent = msg;
-    showToast(msg, 'error', 5000);
+    if (!finishLiveFailure()) showToast(msg, 'error', 5000);
   }finally{
     interpretBtn.disabled = false;
     castBtn.disabled = false;
@@ -948,7 +1017,7 @@ promptBtn.addEventListener('click', async (event)=>{
 
     if (readingSelected()) {
       await startReading(castStore.canonical, 'external', {backgroundSearch});
-      aiStatus.textContent = '结构化核对或提示词见下方';
+      aiStatus.textContent = '';
       return;
     }
     clearReading();
@@ -1084,7 +1153,7 @@ followUpBtn.addEventListener('click', async ()=>{
   }catch(e){
     const msg = e.message || '出错了，再试一次';
     followUpStatus.textContent = msg;
-    showToast(msg, 'error', 5000);
+    if (!finishLiveFailure()) showToast(msg, 'error', 5000);
   }finally{
     followUpBtn.disabled = false;
     interpretBtn.disabled = false;

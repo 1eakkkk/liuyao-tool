@@ -14,10 +14,10 @@ import { EIGHT_PALACE_MAP } from '../core/constants.js';
 const MANUAL_LINE_LABELS = ['初爻','二爻','三爻','四爻','五爻','上爻'];
 
 const MANUAL_LINE_OPTIONS = [
-  { value: '7', label: '少阳（阳，不变）' },
-  { value: '8', label: '少阴（阴，不变）' },
-  { value: '9', label: '老阳（阳，动 ○）' },
-  { value: '6', label: '老阴（阴，动 ✕）' },
+  { value: '7', short: '少阳', label: '少阳（阳，不变）' },
+  { value: '8', short: '少阴', label: '少阴（阴，不变）' },
+  { value: '9', short: '老阳', label: '老阳（阳，动 ○）' },
+  { value: '6', short: '老阴', label: '老阴（阴，动 ✕）' },
 ];
 
 
@@ -33,8 +33,9 @@ function validateManualLines(){
   const missing = manualLineInputs().filter(input => !input.value);
   if (missing.length === 0) return true;
   const labels = missing.map(input => input.labels[0].textContent);
+  manualLinesWrap.closest('details').open = true;
   manualStatus().textContent = `请补选${labels.join('、')}。`;
-  document.getElementById(`${missing[0].id}-trigger`).focus();
+  queueMicrotask(() => document.getElementById(`${missing[0].id}-trigger`).focus());
   return false;
 }
 
@@ -48,7 +49,7 @@ function buildManualLinesUI(){
       <label for="manualLine${idx}">${label}</label>
       <select id="manualLine${idx}">
         <option value="" disabled selected>请选择</option>
-        ${MANUAL_LINE_OPTIONS.map(o => `<option value="${o.value}">${o.label}</option>`).join('')}
+        ${MANUAL_LINE_OPTIONS.map(o => `<option value="${o.value}" data-trigger-label="${o.short}">${o.label}</option>`).join('')}
       </select>
     </div>
   `).join('');

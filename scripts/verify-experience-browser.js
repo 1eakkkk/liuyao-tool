@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {preview} from 'vite';
-import {launchBrowser} from './browser-test-launch.js';
+import {selectTheme, launchBrowser, selectCastingMode } from './browser-test-launch.js';
 
 // Exercise the user's work across navigation and overlays; never call a paid API.
 const suppliedTarget=process.argv[2];
@@ -31,14 +31,51 @@ try {
       await page.screenshot({path:`${output}/${width}-${name}.png`,fullPage:true,animations:'disabled'});
     };
     const journal=page.locator('#journalDialog');
+    await page.locator('#openSettingsBtn').click();
+    check(await page.locator('#aiSettings').evaluate(dialog=>dialog.matches(':modal')),'Header opens native settings',width);
+    if (width<=640) {
+      await page.locator('#saveProviderBtn').scrollIntoViewIfNeeded();
+      check(await page.locator('#aiSettings .settings-content').evaluate(scroller=>{
+        const bottom=scroller.getBoundingClientRect().bottom;
+        return parseFloat(getComputedStyle(scroller).paddingBottom)>=24 &&
+          [...scroller.querySelectorAll('#saveProviderBtn, #testProviderBtn')].every(btn=>btn.getBoundingClientRect().bottom<=bottom);
+      }),'Settings actions can be reached with bottom space in the sheet',width);
+    }
+    await page.keyboard.press('Escape');
+    await page.locator('#aiSettings').waitFor({state:'hidden'});
+    check(await activeId()==='openSettingsBtn','Settings returns focus to header trigger',width);
     const question='六周内完成学习计划，需要注意什么？';
     await page.locator('#castQuestionInput').fill(question);
     await page.locator('#openJournalBtn').click();
     check(await journal.isVisible(),'Global journal opens from casting',width);
-    check(await activeId()==='aiHistorySearch','Journal search receives initial focus',width);
+    check(await activeId()===(width<=640?'closeJournalBtn':'aiHistorySearch'),'Initial journal focus respects the sheet layout',width);
     await screenshot('journal');
+    if (width<=640) {
+      await page.locator('#aiHistorySearch').focus();
+      check(await page.evaluate(()=>{
+        const viewport=window.visualViewport, bottom=innerHeight-250;
+        Object.defineProperty(viewport,'height',{configurable:true,value:bottom});
+        viewport.dispatchEvent(new Event('resize'));
+        const dialog=document.getElementById('journalDialog');
+        const aboveKeyboard=dialog.getBoundingClientRect().bottom<=bottom+1;
+        delete viewport.height;
+        viewport.dispatchEvent(new Event('resize'));
+        return aboveKeyboard;
+      }),'Journal sheet stays above the mobile keyboard',width);
+    }
     const journalBox=await journal.boundingBox();
     check(journalBox.x>=0&&journalBox.x+journalBox.width<=width+1,'Journal stays within viewport after entrance',width);
+    if (width<=640) {
+      check(await page.locator('.journal-body').evaluate(scroller=>{
+        scroller.scrollTop=scroller.scrollHeight;
+        const action=scroller.querySelector('#clearHistoryBtn').getBoundingClientRect();
+        return action.top>=scroller.getBoundingClientRect().top && scroller.getBoundingClientRect().bottom-action.bottom>=23;
+      }),'Clear history is fully visible above the bottom safe space',width);
+      check(await page.locator('.history-item-del').first().evaluate(btn=>{
+        const style=getComputedStyle(btn);
+        return style.backgroundColor==='rgba(0, 0, 0, 0)' && style.boxShadow==='none';
+      }),'Deleting a single record uses an unfilled text action',width);
+    }
     const historyBefore=await page.evaluate(()=>localStorage.getItem('liuyao_interpret_history'));
     const confirmation=page.locator('#confirmOverlay');
     await page.locator('#clearHistoryBtn').click();
@@ -78,9 +115,21 @@ try {
     await journal.waitFor({state:'hidden'});
     check(await activeId()==='openJournalBtn','Repeated Escape during entrance still closes the journal',width);
     await page.locator('#openJournalBtn').click();
-    await page.mouse.click(2,450);
+    await page.mouse.click(2,width<=640?4:450);
     await journal.waitFor({state:'hidden'});
     check(await activeId()==='openJournalBtn','Backdrop click closes the journal and restores focus',width);
+    if (width<=640) {
+      await page.locator('#openJournalBtn').click();
+      const gripTarget = journal.locator('.sheet-grip');
+      await gripTarget.hover();
+      const grip = await gripTarget.boundingBox();
+      await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);
+      await page.mouse.down();
+      await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2+105,{steps:4});
+      await page.mouse.up();
+      await journal.waitFor({state:'hidden'});
+      check(await activeId()==='openJournalBtn','Grip dismissal returns focus',width);
+    }
 
     const learning=page.locator('.learning-menu');
     await learning.locator('summary').click();
@@ -100,27 +149,57 @@ try {
     check(await page.locator('#basics').isVisible(),'Journal leaves selected learning page intact',width);
     check(await activeId()==='openJournalBtn','Close button restores journal trigger focus',width);
 
-    await page.locator('.theme-picker > summary').click();
-    await page.locator('[data-theme-choice-button=dark]').click();
+    await selectTheme(page,'dark');
     check(await page.locator('html').getAttribute('data-theme')==='dark','Dark theme applies',width);
     check(!await overflow(),'Learning page fits in dark theme',width);
     await screenshot('dark-learning');
     await page.locator('[data-tab=caster]').click();
-    await page.locator('[data-mode=manual]').click();
+    await selectCastingMode(page,'manual');
     for(const [index,value] of [7,8,9,7,6,8].entries())await page.locator(`#manualLine${index}`).selectOption(String(value));
     await page.locator('#manualCastBtn').click();
     await page.locator('#castSummary').waitFor({state:'visible'});
+    if (width>=960) {
+      check(await page.getByRole('button',{name:'定位左盘'}).isVisible(),'Desktop shortcut describes the left column',width);
+      check(await page.locator('#caster #castWorkbench #readingWorkspace').isVisible(),'Desktop cast reveals both columns immediately',width);
+      check(await page.locator('.workbench-plate').evaluate(node=>getComputedStyle(node).position==='sticky'),'Plate is sticky inside the workbench',width);
+    }
     const plate=await page.locator('#plateWrap').textContent();
     const questionAfterCast=await page.locator('#castQuestionInput').inputValue();
     await page.locator('#gotoAiTabBtn').click();
     check(await page.locator('#ai').isVisible(),'Manual cast hands off to AI',width);
     check(await page.locator('#questionInput').inputValue()===questionAfterCast,'Cast and AI question stay synchronized after generation',width);
     await page.locator('#questionInput').fill(question+' 先从每天半小时开始。');
-    await page.locator('#toggleHistoryBtn').click();
-    check(await journal.isVisible(),'Inline history opens the same journal',width);
+    if (width>=960) {
+      await page.evaluate(()=>{window.testPlate=document.getElementById('plateWrap');});
+      await page.setViewportSize({width:959,height:900});
+      await page.locator('#castWorkbench').waitFor({state:'hidden'});
+      check(!await page.locator('#plateWrap').isVisible(),'959px uses a separate plate view',width);
+      check(await page.getByRole('button',{name:'看盘面'}).isVisible(),'Narrow view keeps the mobile plate label',width);
+      await page.setViewportSize({width:960,height:900});
+      await page.locator('#ai #castWorkbench #plateWrap').waitFor();
+      check(await page.evaluate(()=>window.testPlate===document.getElementById('plateWrap')),'Layout reuses the original plate',width);
+      check((await page.locator('#questionInput').inputValue()).endsWith('每天半小时开始。'),'Resizing preserves the reading draft',width);
+      check(!await overflow(),'Workbench fits at 960px',width);
+      await page.setViewportSize({width,height:900});
+    } else {
+      await page.locator('#readingMode').selectOption('structured');
+      await page.locator('#bgSwitch').click();
+      check((await page.locator('#bgSwitch').getAttribute('aria-checked'))==='true','Background toggle can be opened in the narrow layout',width);
+      await page.locator('.reading-composer').evaluate(node=>Promise.all(node.getAnimations().filter(animation=>animation.animationName==='staggerRise').map(animation=>animation.finished)));
+      check(await page.locator('#viewCurrentCastBtn').evaluate(button=>{
+        const rect=button.getBoundingClientRect(), bar=button.closest('#currentCastStatus').getBoundingClientRect();
+        const fields=[...document.querySelectorAll('#currentCastSummary > span')];
+        return getComputedStyle(button).position!=='fixed' && rect.right<=bar.right && rect.height>=44 &&
+          fields.length===2 && fields.every(field=>field.getBoundingClientRect().right<=rect.left) &&
+          rect.bottom<document.querySelector('#backgroundCheck').getBoundingClientRect().top;
+      }),'Mobile cast status fits both hexagrams and leaves the background controls clear',width);
+      await page.locator('#bgSwitch').click();
+    }
+    await page.locator('#openJournalBtn').click();
+    check(await journal.isVisible(),'Header journal opens from the reading workspace',width);
     await page.keyboard.press('Escape');
     await journal.waitFor({state:'hidden'});
-    check(await activeId()==='toggleHistoryBtn','Inline journal returns focus to its own trigger',width);
+    check(await activeId()==='openJournalBtn','Journal returns focus to the header trigger',width);
     check((await page.locator('#questionInput').inputValue()).endsWith('每天半小时开始。'),'Journal preserves AI draft',width);
     await page.locator('#viewCurrentCastBtn').click();
     check(await page.locator('#plateWrap').textContent()===plate,'Returning from AI preserves the original plate',width);

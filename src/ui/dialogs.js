@@ -1,6 +1,9 @@
 import { toastWrap, confirmOverlay, confirmTitle, confirmMsg, confirmOkBtn, confirmCancelBtn, onboardOverlay, onboardCloseBtn, onboardScroll, onboardFade } from './dom.js';
+import { updateSegThumb } from './segments.js';
 import { state } from '../app/state.js';
 
+
+let toastTimer;
 
 function showToast(message, type = 'info', duration = 3200){
   // Native modal dialogs render above page-level toasts; keep feedback in that layer.
@@ -15,14 +18,12 @@ function showToast(message, type = 'info', duration = 3200){
   if(document.getElementById('journalDialog')?.open && journalFeedback){
     journalFeedback.textContent=message;journalFeedback.dataset.type=type;return;
   }
-  const el = document.createElement('div');
-  el.className = `toast ${type === 'error' ? 'error' : (type === 'success' ? 'success' : '')}`;
-  el.textContent = message;
-  toastWrap.appendChild(el);
-  setTimeout(()=>{
-    el.classList.add('fade-out');
-    setTimeout(()=>el.remove(), 260);
-  }, duration);
+  const toast = toastWrap.firstElementChild;
+  toast.textContent = message;
+  toast.dataset.type = type;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), duration);
 }
 
 
@@ -162,6 +163,85 @@ function closeOnboard(){
     state.onboardPreviouslyFocused.focus();
   }
   state.onboardPreviouslyFocused = null;
+}
+
+export const isBottomSheet = () => window.matchMedia?.('(max-width: 640px)')?.matches ?? false;
+
+export function bindSheet(dialog, onClosed) {
+  let cancelExit;
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+
+  function open() {
+    cancelExit?.();
+    dialog.style.removeProperty('--sheet-translate');
+    if (!dialog.open) {
+      dialog.showModal();
+      // Commit the offscreen panel and transparent backdrop before opening.
+      dialog.getBoundingClientRect();
+      getComputedStyle(dialog, '::backdrop').opacity;
+    }
+    dialog.classList.add('sheet-visible');
+    dialog.querySelectorAll('.seg-track').forEach(updateSegThumb);
+  }
+
+  function close() {
+    if (!dialog.open || !dialog.classList.contains('sheet-visible')) return;
+    dialog.classList.remove('sheet-visible');
+    const finish = () => {
+      cancelExit?.();
+      dialog.close();
+      dialog.style.removeProperty('--sheet-translate');
+      onClosed?.();
+    };
+    if (reducedMotion?.matches) { finish(); return; }
+
+    const onExit = event => {
+      if (event.target === dialog && !event.pseudoElement && event.propertyName === 'transform') finish();
+    };
+    dialog.addEventListener('transitionend', onExit);
+    const timer = setTimeout(finish, 520);
+    cancelExit = () => {
+      clearTimeout(timer);
+      dialog.removeEventListener('transitionend', onExit);
+      cancelExit = undefined;
+    };
+  }
+
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (!dialog.querySelector('#confirmOverlay')) close();
+  });
+  return {open, close};
+}
+
+export function bindSheetGrip(dialog, dismiss) {
+  const grip = dialog.querySelector('.sheet-grip');
+  let pointer = null, start = 0;
+  grip.addEventListener('pointerdown', event => {
+    if (!isBottomSheet() || !event.isPrimary || event.button !== 0 ||
+      dialog.querySelector('#confirmOverlay')?.style.display === 'flex') return;
+    pointer = event.pointerId;
+    start = event.clientY;
+    grip.setPointerCapture(pointer);
+    dialog.classList.add('sheet-dragging');
+  });
+  grip.addEventListener('pointermove', event => {
+    if (event.pointerId !== pointer) return;
+    dialog.style.setProperty('--sheet-translate', `0 ${Math.max(0, event.clientY - start)}px`);
+  });
+  function release(event) {
+    if (event.pointerId !== pointer) return;
+    pointer = null;
+    dialog.classList.remove('sheet-dragging');
+    if (event.type === 'pointerup' && event.clientY - start >= 72) {
+      dismiss();
+    } else {
+      dialog.style.removeProperty('--sheet-translate');
+    }
+  }
+  grip.addEventListener('pointerup', release);
+  grip.addEventListener('pointercancel', release);
+  grip.addEventListener('lostpointercapture', release);
 }
 
 export { showToast, getFocusableIn, trapTabKey, showConfirm, ONBOARD_KEY, updateOnboardFade, onOnboardKeydown, onOnboardOverlayClick, openOnboard, closeOnboard };

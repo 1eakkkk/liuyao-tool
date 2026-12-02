@@ -1,4 +1,5 @@
 import {searchWithPublicExcerpt} from '../ai/background-search.js';
+import {setAccordion} from './disclosure.js';
 import {activeProvider} from '../ai/provider.js';
 import {addLifetimeUsage} from '../storage/history.js';
 import {renderBackgroundSources} from '../ai/output/background-view.js';
@@ -14,6 +15,13 @@ export function selectedBackground(currentQuestion){
   return background;
 }
 export function initializeBackground(){
+  const toggle=el('bgSwitch'), fields=el('backgroundFields');
+  function setOpen(open) {
+    toggle.classList.toggle('on',open);
+    toggle.setAttribute('aria-checked',String(open));
+    setAccordion(fields, open);
+  }
+  toggle.addEventListener('click',()=>setOpen(toggle.getAttribute('aria-checked')!=='true'));
   document.addEventListener('reading:reset',clearBackground);
   el('backgroundClear').addEventListener('click',clearBackground);
   el('backgroundStop').addEventListener('click',()=>controller?.abort());
@@ -21,7 +29,11 @@ export function initializeBackground(){
   el('questionInput').addEventListener('input',invalidate);
   el('backgroundSubject').addEventListener('input',()=>{background=null;invalidate();el('backgroundConfirmLabel').hidden=true;el('backgroundSources').replaceChildren();});
   el('backgroundConfirm').addEventListener('change',()=>{if(el('backgroundConfirm').checked)question=el('questionInput').value.trim();});
-  el('readingMode').addEventListener('change',()=>{el('backgroundCheck').hidden=el('readingMode').value!=='structured';if(el('backgroundCheck').hidden)clearBackground();});
+  el('readingMode').addEventListener('change',()=>{
+    const hidden=el('readingMode').value!=='structured';
+    el('backgroundCheck').hidden=hidden;
+    if(hidden){setOpen(false);clearBackground();}
+  });
   clearBackground();
   function syncProvider() {
     const compatible = activeProvider().id !== 'deepseek';

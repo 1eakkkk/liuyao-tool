@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { preview } from 'vite';
-import {browserEngines,launchBrowser} from './browser-test-launch.js';
+import {browserEngines,launchBrowser, selectCastingMode } from './browser-test-launch.js';
 import { createReadingSession, serializeReadingSession } from '../src/ai/output/session.js';
 
 const target = process.argv[2];
@@ -31,10 +31,10 @@ try {
       }, saved);
       await page.reload();
       assert.equal(await page.locator('#plateWrap table').count(),0);
-      await page.locator('[data-mode=manual]').click();
+      await selectCastingMode(page,'manual');
       for(let i=0;i<6;i++)await page.locator(`#manualLine${i}`).selectOption(String(canonical.lines[i].yin_yang==='yang'?(canonical.lines[i].moving?9:7):(canonical.lines[i].moving?6:8)));
       await page.locator('#manualCastBtn').click();
-      await page.locator('[data-mode=system]').click();
+      await selectCastingMode(page,'step');
       for (const width of [320,390,580,768,1024,1280]) {
         await page.setViewportSize({width,height:844});
         const layout = await page.locator('#plateWrap').evaluate(node => {
@@ -51,7 +51,7 @@ try {
       await page.locator('[data-tab=ai]').click();
       await page.locator('#questionInput').fill(canonical.question.text);
       await page.locator('[data-tab=caster]').click();
-      await page.locator('#castPace').selectOption('all');
+      await selectCastingMode(page,'all');
       await page.locator('#castBtn').click();
       await page.locator('#confirmCancelBtn').click();
       assert.equal(await page.locator('#questionInput').inputValue(),canonical.question.text);
@@ -93,8 +93,35 @@ try {
       assert(/700\s*–\s*800\s*字/.test(await page.locator('#readingPrompt').inputValue()),'Deep response preference must be included in the exported prompt');
       assert(await page.locator('#roleSelect').isDisabled()); assert(await page.locator('#effortSelect').isDisabled());
       assert(!(await page.locator('#styleSelect').isDisabled()));
+      await page.locator('[data-tab=caster]').click();
+      await selectCastingMode(page,'quick');
+      await page.locator('#castBtn').click();
+      await page.locator('#confirmOkBtn').click();
+      await page.locator('.physics-quick .physics-close').click();
+      await page.locator('.physics-quick').waitFor({state:'detached'});
+      assert.equal(await page.locator('#plateWrap').textContent(),plate,'Cancelling quick casting retains the previous plate');
+      assert.equal(await page.evaluate(()=>localStorage.getItem('liuyao_cast_log')),quota,'Cancelling quick casting does not count against the quota');
+      await page.evaluate(()=>{
+        const step=window.CANNON.World.prototype.step;
+        window.quickPhysicsSteps=0;
+        window.CANNON.World.prototype.step=function(...args){window.quickPhysicsSteps++;return step.apply(this,args);};
+      });
+      await page.locator('#castBtn').click();
+      await page.locator('#confirmOkBtn').click();
+      await page.locator('.physics-quick').waitFor();
+      const quickStarted=Date.now();
+      assert.equal(await page.locator('.physics-scene').count(),0,'Quick casting uses its compact progress display');
+      await page.locator('.physics-quick').waitFor({state:'detached',timeout:30000});
+      const quickMs=Date.now()-quickStarted;
+      assert.equal(await page.locator('#plateWrap tbody tr').count(),6);
+      assert((await page.evaluate(()=>window.quickPhysicsSteps))>0,'Quick casting advances the real Cannon world');
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('liuyao_cast_log')).length),JSON.parse(quota).length+1);
+      await page.setViewportSize({width:1280,height:844});
+      await page.locator('#castWorkbench #readingWorkspace').waitFor();
+      await page.locator('#newCastBtn').click();
+      assert.equal(await page.locator('#castPace').inputValue(),'quick');
       assert.deepEqual(requests,[]); assert.deepEqual(errors,[]);
-      reports.push({engine,restoredWidths:[320,390,580,768,1024,1280],cancel:'preserved',newCast:'question-cleared',physicalSimulation:'real',castMs,exportStyle:'deep',paidRequests:0,errors});
+      reports.push({engine,restoredWidths:[320,390,580,768,1024,1280],cancel:'preserved',newCast:'question-cleared',physicalSimulation:'real',castMs,quickMs,exportStyle:'deep',paidRequests:0,errors});
     } finally { await browser.close(); }
   }
 } finally { await server?.httpServer.close(); }

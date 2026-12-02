@@ -1,5 +1,5 @@
 import {preview} from 'vite';
-import {browserEngines,launchBrowser,selectAppPanel,openAppHelp} from './browser-test-launch.js';
+import {browserEngines,launchBrowser,selectAppPanel,openAppHelp, selectCastingMode } from './browser-test-launch.js';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const target=process.argv[2],server=target?null:await preview({preview:{port:4358,strictPort:true}});
@@ -15,13 +15,13 @@ async function verifySharedPlate(browser, base) {
     }));
     await sender.goto(base);
     await sender.locator('#castQuestionInput').fill('private question for share test');
-    await sender.locator('[data-mode=manual]').click();
-    await sender.locator('.calendar-settings summary').click();
-    await sender.locator('#dayLookupDate').fill('2026-10-01');
-    await sender.locator('#dayLookupTime').fill('00:17');
+    await selectCastingMode(sender,'manual');
     for (const [index, code] of [8, 9, 7, 9, 9, 8].entries()) {
       await sender.locator(`#manualLine${index}`).selectOption(String(code));
     }
+    await sender.locator('.calendar-settings summary').click();
+    await sender.locator('#dayLookupDate').fill('2026-10-01');
+    await sender.locator('#dayLookupTime').fill('00:17');
     await sender.locator('#manualCastBtn').click();
     await sender.locator('#copyPlateTextBtn').click();
     assert((await sender.evaluate(() => window.lastCopied)).includes('00:17 UTC+08:00'));
@@ -51,6 +51,12 @@ async function verifySharedPlate(browser, base) {
     assert.equal(await receiver.locator('#castQuestionInput').inputValue(), '');
     const quotaMessage = '10 分钟内已起 3 卦，约 10 分钟后可再起';
     assert.equal(await receiver.locator('#castQuotaHint').textContent(), quotaMessage);
+    assert.equal(await receiver.locator('#castBtn .cast-quota-badge').textContent(), '余 0/3');
+    assert(await receiver.locator('#castQuotaHint').evaluate(node => {
+      const style = getComputedStyle(node);
+      return node.getClientRects().length > 0 && node.scrollWidth <= node.clientWidth + 1 &&
+        node.scrollHeight <= node.clientHeight + 1 && style.textOverflow !== 'ellipsis';
+    }));
     await receiver.locator('#castBtn').click();
     assert((await receiver.locator('#toastWrap').textContent()).includes(quotaMessage));
     assert(await receiver.locator('#toastWrap').evaluate(toast=>toast.getBoundingClientRect().top > document.querySelector('.app-header').getBoundingClientRect().bottom));
@@ -98,6 +104,7 @@ try {for(const engine of browserEngines()) {
     assert.equal(await page.locator('#dayLookupTime').inputValue(), '');
     assert.equal(await page.locator('#dayGanzhi').inputValue(), defaultDay);
     assert.equal(await page.locator('#dayGanzhi-trigger span').textContent(), defaultDayLabel);
+    assert.equal(await page.locator('#castTimeValue').textContent(),'此刻');
   };
   const assertNoCast = async () => {
     assert.equal(await page.locator('#plateWrap table').count(), 0);
@@ -105,29 +112,31 @@ try {for(const engine of browserEngines()) {
   };
   await page.locator('.question-heading').waitFor();
   assert(await page.locator('.casting-coins').evaluate(image => image.complete && image.naturalWidth > 0));
-  assert(await page.locator('.theme-switch').isHidden());
-  await page.locator('.theme-picker > summary').click();
-  assert(await page.locator('.theme-switch').isVisible());
+  assert.equal(await page.locator('#paletteBtn').getAttribute('aria-expanded'),'false');
+  await page.locator('#paletteBtn').click();
+  assert.equal(await page.locator('#paletteBtn').getAttribute('aria-expanded'),'true');
   await page.keyboard.press('Escape');
-  assert(await page.locator('.theme-switch').isHidden());
+  assert.equal(await page.locator('#paletteBtn').getAttribute('aria-expanded'),'false');
   assert.equal(await page.locator('.tabs .tab-btn').count(),2);
   assert.equal(await page.locator('.header-tools #helpFab').count(),1);
   if(width<=740){await page.locator('.learning-menu > summary').click();assert(await page.locator('#openHelpMenuBtn').isVisible());await page.keyboard.press('Escape');}
   await page.locator('[data-tab=ai]').click();
   assert.equal(await page.locator('#readingMode').inputValue(),'');
-  assert.equal(await page.locator('#readingMode-trigger span').textContent(),'选择');
+  assert.equal(await page.locator('#readModeTabs [aria-pressed=true]').count(),0);
+  assert.equal(await page.locator('#readModeTabs .seg-thumb').evaluate(n=>getComputedStyle(n).opacity),'0');
   assert(await page.locator('#interpretBtn').isVisible());
   for (const id of ['interpretBtn', 'promptBtn']) {
     await page.locator('#'+id).click();
     assert.equal(await page.locator('#readingInputStatus').textContent(), '请先选择解读方式。');
-    assert.equal(await page.evaluate(() => document.activeElement?.id), 'readingMode-trigger');
+    assert(await page.locator('#readModeTabs [data-value=structured]').evaluate(button=>button===document.activeElement));
     assert(await page.locator('#aiSettings').isHidden());
     await assertNoCast();
   }
-  await page.locator('#readingMode').selectOption('legacy');
+  await page.locator('#readModeTabs [data-value=legacy]').click();
+  assert.equal(await page.locator('#readingMode').inputValue(),'legacy');
   for (const id of ['interpretBtn', 'promptBtn']) {
     await page.locator('#'+id).click();
-    assert.equal(await page.locator('#readingInputStatus').textContent(), '请先填写想问的问题。');
+    assert.equal(await page.locator('#readingQuestionStatus').textContent(), '请先填写想问的问题。');
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'questionInput');
     assert(await page.locator('#aiSettings').isHidden());
     await assertNoCast();
@@ -139,6 +148,7 @@ try {for(const engine of browserEngines()) {
   await assertNoCast();
   await page.locator('#closeSettingsBtn').click();
   await page.waitForFunction(()=>document.activeElement?.id==='interpretBtn');
+  await page.locator('#aiSettings').waitFor({state:'hidden'});
   if (width === 390) {
     await page.locator('#promptBtn').click();
     await page.locator('#promptOutputText').waitFor({timeout:90_000});
@@ -151,7 +161,7 @@ try {for(const engine of browserEngines()) {
   assert.equal(await page.locator('#readingMode').inputValue(),'');
   await page.locator('#questionInput').fill('返回时清空');await page.goto('about:blank');await page.goBack();
   await page.locator('[data-tab=ai]').click();assert.equal(await page.locator('#questionInput').inputValue(),'');
-  await page.locator('[data-tab=caster]').click();await page.locator('[data-mode=manual]').click();
+  await page.locator('[data-tab=caster]').click();await selectCastingMode(page,'manual');
   assert.deepEqual(await page.locator('#manualLines .select-trigger span').allTextContents(), Array(6).fill('请选择'));
   assert.equal(await page.locator('.manual-preview-hint').textContent(), '选择任一爻，即可预览卦画');
   for (const index of [0, 2, 3, 4]) await page.locator(`#manualLine${index}`).selectOption(index === 0 ? '9' : '8');
@@ -180,7 +190,9 @@ try {for(const engine of browserEngines()) {
     });
   }));
   assert(await page.locator('.question-heading').isHidden());
-  assert.equal(await page.locator('.caster-box > :first-child').getAttribute('class'), 'cast-result');
+  const visiblePlate = page.locator(width>=960?'#caster #castWorkbench > .workbench-plate .cast-result':'#caster .caster-box > .cast-result');
+  assert(await visiblePlate.isVisible());
+  assert(await page.locator(width>=960?'#caster #castWorkbench > :first-child':'.caster-box > :first-child').evaluate((node, desktop)=>node.classList.contains(desktop?'workbench-plate':'cast-result'),width>=960));
   await page.locator('[data-tab=ai]').click();
   assert.equal(await page.locator('#currentCastSummary').textContent(), `本卦 ${primary} → 变卦 ${changed}`);
   await page.locator('#questionInput').fill('刷新前的问题');
@@ -204,11 +216,11 @@ try {for(const engine of browserEngines()) {
   assert(await page.locator('#currentCastStatus').isHidden());
   assert.equal(await page.evaluate(()=>localStorage.getItem('liuyao_interpret_history')),historyBefore);
   await page.locator('[data-tab=caster]').click();
-  await page.locator('[data-mode=manual]').click();
+  await selectCastingMode(page,'manual');
+  for(let i=0;i<6;i++)await page.locator(`#manualLine${i}`).selectOption('8');
   await page.locator('.calendar-settings summary').click();
   await page.locator('#dayLookupDate').fill('2000-01-01');
   await page.locator('#dayLookupTime').fill('10:30');
-  for(let i=0;i<6;i++)await page.locator(`#manualLine${i}`).selectOption('8');
   await page.locator('#manualCastBtn').click();
   await page.evaluate(()=>{
     window.testNow=Date.now; window.testTime=Date.now(); Date.now=()=>window.testTime;
@@ -234,6 +246,7 @@ try {for(const engine of browserEngines()) {
   assert(await page.locator('.casting-coins').evaluate(image => image.complete && image.naturalWidth > 0));
   // Resetting the workspace must not reset cast quota; clear quota only in this test fixture.
   await page.evaluate(()=>localStorage.removeItem('liuyao_cast_log'));
+  await selectCastingMode(page,'manual');
   for(let i=0;i<6;i++)await page.locator(`#manualLine${i}`).selectOption('8');
   await page.locator('#manualCastBtn').click();
   const localDate = await page.evaluate(() => {
@@ -242,7 +255,8 @@ try {for(const engine of browserEngines()) {
   });
   assert((await page.locator('#plateWrap .gua-date-row').textContent()).includes(localDate));
   await page.locator('.term-guide details').first().locator('summary').click();
-  assert(await page.locator('.term-guide p').first().isVisible());await page.locator('[data-mode=system]').click();
+  await page.locator('.term-guide p').first().waitFor({state:'visible'});
+  await selectCastingMode(page,'step');
   await page.locator('#castBtn').click();await page.locator('.physics-dialog').waitFor();assert(await page.locator('#confirmOverlay').isHidden());
   await page.locator('.physics-close').click();
   await selectAppPanel(page,'basics');assert(await page.locator('#basics').isVisible());

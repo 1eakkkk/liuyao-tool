@@ -1,12 +1,9 @@
 import { switchTab } from './navigation.js';
+import { initializeWorkbench } from './workbench.js';
+import { bindSheet, bindSheetGrip, isBottomSheet } from './dialogs.js';
+import { renderHistory } from './history-view.js';
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? true;
-
-function entrance(element, frames, duration = 280, delay = 0) {
-  (element?.getAnimations?.() || []).forEach(animation => animation.cancel());
-  if (!element?.animate || reducedMotion()) return null;
-  return element.animate(frames, {duration, delay, easing:'cubic-bezier(.22,1,.36,1)', fill:'backwards'});
-}
 
 export function initializeExperience() {
   const question=document.getElementById('questionInput');
@@ -20,19 +17,42 @@ export function initializeExperience() {
   question.addEventListener('input',()=>{castingQuestion.value=question.value;});
 
   const viewport=window.visualViewport;
-  viewport?.addEventListener('resize',()=>{
-    const keyboardOpen=viewport.scale===1 && window.innerHeight-viewport.height>150;
+  let viewportWidth=window.innerWidth;
+  let restingHeight=window.innerHeight;
+  function syncKeyboard(){
+    const editing = document.activeElement?.matches('textarea,input:not([type=checkbox],[type=radio],[type=file])');
+    if (!editing || window.innerWidth !== viewportWidth) {
+      viewportWidth=window.innerWidth;
+      restingHeight=window.innerHeight;
+    }
+    const visibleHeight = viewport?.height ?? window.innerHeight;
+    const keyboardOpen=editing && (viewport?.scale ?? 1)===1 &&
+      Math.max(restingHeight,window.innerHeight)-visibleHeight>150;
     document.body.classList.toggle('keyboard-open',keyboardOpen);
-  });
+    if (keyboardOpen) {
+      const covered = Math.max(0, window.innerHeight - visibleHeight - (viewport?.offsetTop ?? 0));
+      document.body.style.setProperty('--sheet-keyboard-gap', `${covered}px`);
+      document.body.style.setProperty('--sheet-visible-height', `${visibleHeight}px`);
+    } else {
+      document.body.style.removeProperty('--sheet-keyboard-gap');
+      document.body.style.removeProperty('--sheet-visible-height');
+    }
+  }
+  viewport?.addEventListener('resize',syncKeyboard);
+  viewport?.addEventListener('scroll',syncKeyboard);
+  window.addEventListener('resize',syncKeyboard);
+  document.addEventListener('focusout',()=>requestAnimationFrame(syncKeyboard));
 
   const dialog=document.getElementById('journalDialog');
   const panel=document.getElementById('historyPanel');
-  const toggle=document.getElementById('toggleHistoryBtn');
   const search=document.getElementById('aiHistorySearch');
   const openButton=document.getElementById('openJournalBtn');
   const closeButton=document.getElementById('closeJournalBtn');
   const journalBody=dialog.querySelector('.journal-body');
-  let journalTrigger=openButton, closeRevision=0, journalScroll=0;
+  let journalTrigger=openButton, journalScroll=0;
+  const sheet = bindSheet(dialog, () => {
+    if (journalTrigger.getClientRects().length) journalTrigger.focus({preventScroll:true});
+  });
   const readingScroll=new Map();
   function captureJournalView(){
     journalScroll=journalBody.scrollTop;
@@ -50,37 +70,45 @@ export function initializeExperience() {
   }
   function showJournal(trigger) {
     journalTrigger=trigger || journalTrigger;
-    closeRevision++;
     panel.classList.add('open');
-    toggle.setAttribute('aria-expanded','true');
-    if (!dialog.open) dialog.showModal();
+    openButton.setAttribute('aria-expanded','true');
+    sheet.open();
     document.getElementById('journalFeedback').textContent='';
-    entrance(dialog,[{opacity:.4,transform:'translateX(40px)'},{opacity:1,transform:'translateX(0)'}],340);
-    const focusTarget=journalScroll>0 ? closeButton : search;
+    const focusTarget=journalScroll>0 || isBottomSheet() ? closeButton : search;
     focusTarget.focus({preventScroll:true});
     restoreJournalView();
   }
-  async function closeJournal() {
+  function closeJournal() {
+    if (!dialog.classList.contains('sheet-visible')) return;
     captureJournalView();
-    const revision=++closeRevision;
-    const animation=entrance(dialog,[{opacity:1,transform:'translateX(0)'},{opacity:0,transform:'translateX(28px)'}],180);
-    await animation?.finished.catch(()=>{});
-    if (revision===closeRevision && dialog.open) {
-      dialog.close();
-      if (journalTrigger.getClientRects().length) journalTrigger.focus({preventScroll:true});
-    }
+    sheet.close();
   }
-  toggle.addEventListener('click',()=>{
-    if (panel.classList.contains('open')) showJournal(toggle);
-    else if (dialog.open) {panel.classList.add('open');closeJournal();}
-  });
   openButton.addEventListener('click',()=>{
-    journalTrigger=openButton;
-    if (!panel.classList.contains('open')) toggle.click();
-    else showJournal(openButton);
-    journalTrigger=openButton;
+    renderHistory();
+    showJournal(openButton);
   });
   closeButton.addEventListener('click',closeJournal);
+  bindSheetGrip(dialog, closeJournal);
+  const registration = document.getElementById('openReadingRegistrationBtn');
+  registration.addEventListener('click', () => {
+    const row = () => [...panel.querySelectorAll('.history-item')].find(item => item.dataset.id === registration.dataset.historyId);
+    renderHistory();
+    if (!row() && search.value) {
+      search.value = '';
+      renderHistory();
+    }
+    const item = row();
+    const form = item?.querySelector('details[data-view="registration"]');
+    if (!form) return;
+    showJournal(registration);
+    const head = item.querySelector('.history-item-head');
+    if (head.getAttribute('aria-expanded') === 'false') head.click();
+    form.closest('details[data-view="feedback"]').open = true;
+    form.open = true;
+    const summary = form.querySelector('summary');
+    summary.focus({preventScroll:true});
+    summary.scrollIntoView({block:'nearest'});
+  });
   dialog.addEventListener('keydown',event=>{
     // A search input consumes Escape before the dialog's native cancel action.
     // Handle it here, while leaving an open select menu's first Escape alone.
@@ -88,14 +116,14 @@ export function initializeExperience() {
     if(confirmation && confirmation.style.display!=='none') return;
     if(event.key==='Escape' && !event.defaultPrevented){event.preventDefault();closeJournal();}
   });
-  dialog.addEventListener('cancel',event=>{event.preventDefault();closeJournal();});
+  dialog.addEventListener('cancel',event=>{if (!dialog.querySelector('#confirmOverlay')) closeJournal();}, {capture:true});
   dialog.addEventListener('click',event=>{
     if (event.target!==dialog) return;
     const box=dialog.getBoundingClientRect();
     if (event.clientX<box.left || event.clientX>box.right || event.clientY<box.top || event.clientY>box.bottom) closeJournal();
   });
   dialog.addEventListener('close',()=>{
-    panel.classList.remove('open');toggle.setAttribute('aria-expanded','false');
+    panel.classList.remove('open');openButton.setAttribute('aria-expanded','false');
   });
   const count=document.getElementById('historyCount'), badge=document.getElementById('journalBadge');
   function updateBadge() {
@@ -121,22 +149,10 @@ export function initializeExperience() {
     event.preventDefault();switchTab('caster');window.scrollTo({top:0,behavior:reducedMotion()?'instant':'smooth'});
   });
   const themeColor=document.querySelector('meta[name="theme-color"]');
-  const updateThemeColor=()=>{themeColor.content=getComputedStyle(document.documentElement).getPropertyValue('--ui-bg').trim();};
+  const updateThemeColor=()=>{themeColor.content=getComputedStyle(document.documentElement).getPropertyValue('--bg-canvas').trim();};
   new MutationObserver(updateThemeColor).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});updateThemeColor();
 
   const labels={promptOutputText:'生成的提示词',cleanupInputText:'要整理的外部 AI 回复',cleanupOutputText:'整理后的回复',followUpExportInput:'要导出的追问',followUpExportOutput:'生成的追问提示词',followUpInput:'继续追问同一件事'};
   for (const [id,label] of Object.entries(labels)) document.getElementById(id)?.setAttribute('aria-label',label);
-  // Keep the completed chart first in both reading and keyboard order.
-  const plate = document.getElementById('plateWrap');
-  const result = plate.closest('.cast-result');
-  const controls = document.querySelector('.caster-controls');
-  function positionChart() {
-    if (plate.querySelector('table')) {
-      if (result.nextElementSibling !== controls) controls.before(result);
-    } else if (controls.nextElementSibling !== result) {
-      controls.after(result);
-    }
-  }
-  new MutationObserver(positionChart).observe(plate, {childList:true});
-  positionChart();
+  initializeWorkbench();
 }

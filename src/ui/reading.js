@@ -1,3 +1,4 @@
+import { showWorkbenchReading } from './workbench.js';
 import { createReadingSession, prepareSelectedReadingTurn as prepareReadingTurn, appendReadingTurn, serializeReadingSession, readingExport } from '../ai/output/session.js';
 import { activeProvider, COMPATIBLE_BILLING, providerDisplayName, providerIdentity } from '../ai/provider.js';
 import { callReading } from '../ai/output/client.js';
@@ -10,6 +11,8 @@ import { state } from '../app/state.js';
 import { loadStyleChoice, loadCustomStyle } from '../storage/settings.js';
 import { archiveReading, readingHistoryText } from '../storage/reading-history.js';
 import { renderHistory } from './history-view.js';
+import { loadHistory } from '../storage/history.js';
+import { canRegister } from '../storage/judgment-registration.js';
 import {initializeBackground,selectedBackground,clearBackground} from './background.js';
 import {readingAvailability} from '../ai/output/availability.js';
 
@@ -29,7 +32,99 @@ function persist() {
   if (!safeSetItem(KEY, serializeReadingSession(session, pending?.question ?? null))) status('回复已保留在页面，但本地保存失败；请复制对话留存。');
   if (!archiveReading(session, pending)) status('历史记录保存失败，请复制对话留存。');
   renderHistory();
+  const record = loadHistory().find(item => item.id === session.historyId);
+  el('readingRegistration').hidden = !record || !canRegister(record);
+  el('openReadingRegistrationBtn').dataset.historyId = session.historyId;
 }
+
+function decorateReading(result, turn, castId) {
+  const analysis = result.querySelector('.reading-analysis');
+  if (!analysis || turn.result.status !== 'validated') return;
+  const summary = analysis.querySelector('summary');
+  const answer = turn.result.answer;
+  const candidates = answer.yongshen_candidates;
+  const ids = new Set([...answer.factors, ...candidates, ...answer.timing_candidates].flatMap(item => item.evidence_ids ?? []));
+  const positions = new Set(candidates.flatMap(candidate => candidate.targets.map(target => target.line)));
+  for (const entry of turn.context.evidence) {
+    if (!ids.has(entry.id)) continue;
+    if (entry.kind === 'program_fact') {
+      const match = /^\/lines\/([0-5])(?:\/|$)/.exec(entry.path);
+      if (match) positions.add(Number(match[1]) + 1);
+    } else {
+      for (const line of [entry.target?.line, entry.target?.related_line, entry.result.from?.line, entry.result.to?.line]) {
+        if (Number.isInteger(line) && line >= 1 && line <= 6) positions.add(line);
+      }
+    }
+  }
+  if (positions.size) {
+    const links = document.createElement('div');
+    links.className = 'reading-line-links';
+    links.setAttribute('role', 'group');
+    links.setAttribute('aria-label', '关联爻位');
+    for (const line of [...positions].sort((a,b) => a-b)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'reading-line-chip cite-pill';
+      button.textContent = `第 ${line} 爻`;
+      button.dataset.line = line;
+      button.dataset.cast = castId;
+      button.setAttribute('aria-pressed', 'false');
+      links.append(button);
+    }
+    summary.after(links);
+  }
+  const boundary = [...analysis.children].find(child => child.querySelector(':scope > h3')?.textContent === '不确定性');
+  if (boundary) {
+    const details = document.createElement('details');
+    details.className = 'reading-boundary';
+    const label = document.createElement('summary');
+    label.textContent = '边界说明';
+    details.append(label, boundary);
+    analysis.after(details);
+  }
+}
+
+function useReadingCardLayout(result) {
+  result.querySelector(':scope > h2')?.classList.add('reading-kicker');
+  const lead = result.querySelector('.reading-lead');
+  lead?.classList.add('conclusion-lead', 'balance-text', 'stagger-in');
+  lead?.style.setProperty('--d', '2');
+  result.querySelector(':scope > .reading-conclusion')?.classList.add('reading-prose');
+  for (const details of result.querySelectorAll(':scope > details')) {
+    const summary = details.querySelector(':scope > summary');
+    const label = document.createElement('span');
+    label.textContent = summary.textContent;
+    const plus = document.createElement('span');
+    plus.className = 'acc-plus';
+    plus.setAttribute('aria-hidden', 'true');
+    plus.textContent = '+';
+    summary.classList.add('acc-trigger');
+    summary.replaceChildren(label, plus);
+    details.classList.add('acc-card');
+    const expand = document.createElement('div');
+    expand.className = 'accordion-expand';
+    const inner = document.createElement('div');
+    inner.className = 'accordion-inner';
+    const body = document.createElement('div');
+    body.className = 'acc-body';
+    body.append(...[...details.childNodes].filter(node => node !== summary));
+    inner.append(body);
+    expand.append(inner);
+    details.append(expand);
+    const headings = body.querySelectorAll(':scope > section > h3');
+    for (const [index, heading] of [...headings].entries()) {
+      const number = document.createElement('span');
+      number.className = 'num-pill';
+      number.setAttribute('aria-hidden', 'true');
+      number.textContent = String(index + 1).padStart(2, '0');
+      heading.classList.add('reading-subhead');
+      const text = document.createElement('span');
+      text.textContent = heading.textContent;
+      heading.replaceChildren(number, text);
+    }
+  }
+}
+
 function render() {
   const root = el('readingPanel'); root.hidden = !session;
   if (!session) return;
@@ -44,9 +139,12 @@ function render() {
   // Completed turns are immutable. Keep their nodes, disclosure states and focus during followups.
   for (const t of session.turns.slice(turnsRoot.childElementCount)) {
     const block = document.createElement('article');
+    block.className = 'reading-block stagger-in';
+    block.style.setProperty('--d', '1');
     const question = document.createElement('h3'); question.textContent = `问：${t.question}`;
     const result = document.createElement('div'); result.className = 'reading-body';
     renderOutputResult(result, t.result, t.context, { collapseFallback: true });
+    decorateReading(result, t, session.canonical.meta.cast_id);
     block.append(question, result);
     if(t.result.status !== 'validated') {
       const copy=document.createElement('button'); copy.type='button'; copy.className='ai-btn ghost'; copy.textContent='复制原始回复';
@@ -69,6 +167,7 @@ function render() {
       }
       (result.querySelector('.reading-analysis') || block).append(usage);
     }
+    useReadingCardLayout(result);
     turnsRoot.append(block);
   }
   el('readingExportArea').hidden = !pending;
@@ -83,6 +182,9 @@ export function clearReading() {
   epoch++; session = null; pending = null; renderedSession = null;
   availabilityNotice = null;
   el('readingAvailability')?.remove();
+  const registration = el('readingRegistration');
+  registration.hidden = true;
+  registration.open = false;
   safeRemoveItem(KEY);
   if (el('readingPanel')) { el('readingPanel').hidden = true; el('readingTurns').replaceChildren(); }
 }
@@ -116,7 +218,7 @@ function checkAvailability(prepared){
   parts.notice.append(parts.facts,parts.actions);
   if(capability.blocked){
     const legacy=document.createElement('button');legacy.id='readingSwitchLegacy';legacy.type='button';legacy.className='ai-btn ghost';legacy.textContent='切换普通解读';
-    legacy.addEventListener('click',()=>{el('readingMode').value='legacy';el('readingMode').dispatchEvent(new Event('change'));el('aiStatus').textContent='已切换普通解读。此模式不具备同等取法准入核对，内容仅供参考；点击 AI 解读或输出提示词后才会生成。';el('readingMode').focus();});
+    legacy.addEventListener('click',()=>{el('readingMode').value='legacy';el('readingMode').dispatchEvent(new Event('change'));el('aiStatus').textContent='已切换普通解读。此模式不具备同等取法准入核对，内容仅供参考；点击 AI 解读或输出提示词后才会生成。';el('readModeTabs').querySelector('[data-value=legacy]').focus();});
     parts.actions.append(legacy);
     const note=document.createElement('p');note.className='reading-note';note.textContent='普通解读不具备同等取法准入核对；切换不会自动生成回复。';
     parts.notice.append(note);
@@ -178,7 +280,8 @@ export async function startReading(canonical, kind, options={}) {
     if(!checkAvailability(prepared))return;
     if (kind === 'api') await request(prepared);
     else { pending = prepared; render(); status('复制提示词给外部 AI，再贴回完整回复。刷新前请复制提示词；历史记录中保留本次导出。'); persist(); }
-    el('readingPanel').scrollIntoView({ block: 'nearest' });
+    const panel = el('readingPanel');
+    if (kind !== 'api' || !showWorkbenchReading(panel)) panel.scrollIntoView({ block: 'nearest' });
   });
 }
 export function initializeReading() {
@@ -218,6 +321,7 @@ export function initializeReading() {
     const t = appendReadingTurn(session, pending, el('readingPaste').value, true, 'external',null,{allowEnvelope:true});
     pending = null; render();
     status(t.result.status === 'validated' ? '格式与引用核对通过。' : t.result.readable_answer?'正文已显示；附带格式或引用尚未完整核对。':'回复未完成或未通过格式与引用核对，已保留原文。', t.result.status === 'validated'); persist();
+    showWorkbenchReading(el('readingPanel'));
   }));
   el('readingCancelExport').addEventListener('click', () => { pending = null; render(); persist(); status('已取消等待外部回复。'); });
   for (const [id, kind] of [['readingFollowApi', 'api'], ['readingFollowExport', 'external']]) {

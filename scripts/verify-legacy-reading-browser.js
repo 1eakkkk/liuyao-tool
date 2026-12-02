@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { preview } from 'vite';
-import {browserEngines,launchBrowser,openAppHelp} from './browser-test-launch.js';
+import {browserEngines,launchBrowser,openAppHelp, selectCastingMode } from './browser-test-launch.js';
 import {hashOutput} from '../src/ai/output/context.js';
 import { SELECTION_VERSION } from '../src/ai/output/selection.js';
 const target = process.argv[2];
@@ -44,7 +44,7 @@ try {
     await page.goto(target || server.resolvedUrls.local[0], { waitUntil: 'domcontentloaded', timeout: 60000 });
     if (!(await page.locator('#onboardCloseBtn').isVisible())) await openAppHelp(page);
     await page.locator('#onboardCloseBtn').click();
-    await page.locator('[data-tab="caster"]').click(); await page.locator('[data-mode="manual"]').click();
+    await page.locator('[data-tab="caster"]').click(); await selectCastingMode(page,'manual');
     for (let i = 0; i < 6; i++) await page.locator(`#manualLine${i}`).selectOption(i === 0 ? '6' : '8');
     await page.locator('#manualCastBtn').click();
     await page.locator('[data-tab="ai"]').click();
@@ -95,7 +95,7 @@ try {
     await page.locator('#readingCopyAll').click();
     assert((await page.evaluate(()=>window.__copiedReading)).includes('不确定性'),'Copy includes collapsed evidence and limitations');
     assert((await page.evaluate(()=>window.__copiedReading)).includes(answer(input).answer),'Copy retains the entire shortened conclusion');
-    await page.locator('#toggleHistoryBtn').click();
+    await page.locator('#openJournalBtn').click();
     const historyHead=page.locator('.history-item-head').first();
     await historyHead.focus(); await page.keyboard.press('Enter');
     assert.equal(await historyHead.getAttribute('aria-expanded'),'true');
@@ -148,7 +148,7 @@ try {
     await page.locator('#closeJournalBtn').click();await page.locator('#journalDialog').waitFor({state:'hidden'});
     await page.locator('#readingFollow').fill('请继续说明依据'); await page.locator('#readingFollowExport').click();
     assert.equal(await page.locator('#readingTurns details').first().evaluate(n=>n.open),true,'Followup export preserves existing evidence disclosure');
-    await page.locator('#toggleHistoryBtn').click();await page.locator('#journalDialog').waitFor({state:'visible'});
+    await page.locator('#openJournalBtn').click();await page.locator('#journalDialog').waitFor({state:'visible'});
     assert.equal(await historyHead.getAttribute('aria-expanded'),'true','History refresh preserves the selected record');
     assert.equal(await page.locator('.history-reading-evidence').first().evaluate(n=>n.open),true);
     assert.equal(await scrollArea.evaluate(n=>n.scrollTop),savedScroll);
@@ -170,6 +170,7 @@ try {
     await page.locator('#apiKeyInput').fill('TEST_ONLY');
     await page.locator('#saveKeyBtn').click();
     await page.locator('#closeSettingsBtn').click();
+    await page.locator('#aiSettings').waitFor({state:'hidden'});
     await page.locator('#readingFollow').fill('请给一项建议'); await page.locator('#readingFollowApi').click();
     await page.waitForFunction(() => document.querySelectorAll('#readingTurns article').length === 3);
     assert.equal(requests.length, 1); assert.equal(JSON.parse(requests[0].messages[1].content).conversation.history, undefined);
@@ -191,7 +192,7 @@ try {
     await page.locator('#readingTurns details').first().evaluate(node => { node.open = true; });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await page.screenshot({ path: `test-results/reading/${target ? 'remote' : 'local'}-${width}.png`, fullPage: true });
-    await page.locator('[data-tab="caster"]').click(); await page.locator('[data-mode="manual"]').click();
+    await page.locator('[data-tab="caster"]').click(); await selectCastingMode(page,'manual');
     for (let i = 0; i < 6; i++) await page.locator(`#manualLine${i}`).selectOption(i === 0 ? '7' : '8');
     await page.locator('#manualCastBtn').click();
     assert.equal(await page.evaluate(() => localStorage.getItem('liuyao_structured_reading_v1')), null);
@@ -210,7 +211,7 @@ try {
     assert(await page.locator('#readingPanel').isHidden());
     assert.equal(await page.locator('#readingTurns article').count(), 0);
     assert.equal(await page.locator('#plateWrap table').count(),0);
-    await page.locator('#toggleHistoryBtn').click();
+    await page.locator('#openJournalBtn').click();
     assert.equal(await page.locator('.history-item').count(),2);
     await page.locator('.history-item-head').first().click();
     assert((await page.locator('.history-item').first().textContent()).includes('结构化'));
@@ -225,7 +226,7 @@ try {
     assert.equal(await page.locator('#questionInput').inputValue(),'');
     assert.equal(await page.locator('#readingMode').inputValue(),'');
     assert(await page.locator('#readingPanel').isHidden());
-    await page.locator('#toggleHistoryBtn').click();
+    await page.locator('#openJournalBtn').click();
     assert.equal(await page.locator('.history-item').count(),1,'Deleted active reading must not reappear on restore');
     const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('liuyao_interpret_history')));
     assert.equal(stored[0].turns.filter(t=>t.role==='assistant').length,6,'Followups belong to one history record');
@@ -241,17 +242,19 @@ try {
     assert.equal(backup.registrations[0].observations.length,2);
     assert(!JSON.stringify(backup).includes('sk-test'));
     await page.evaluate(()=>localStorage.removeItem('liuyao_interpret_history'));
-    await page.reload(); await page.locator('[data-tab="ai"]').click(); await page.locator('#toggleHistoryBtn').click();
+    await page.reload(); await page.locator('[data-tab="ai"]').click(); await page.locator('#openJournalBtn').click();
     await page.locator('#registrationLibrary > summary').click();
     assert.equal(await page.locator('#historyList .history-item').count(),0);
     assert.equal(await page.locator('#registrationRecords article').count(),1);
     await page.locator('#registrationRecords [data-view="registration"] > summary').click();
     await page.locator('#registrationRecords [data-registration="observedOn"]').fill(registrationDay);
     await page.locator('#registrationRecords [data-registration="note"]').fill('删除历史后仍可补记');
-    await page.locator('#registrationRecords [data-action="registration-observe"]').click();
+    const observe = page.locator('#registrationRecords [data-action="registration-observe"]');
+    await observe.evaluate(button=>button.scrollIntoView({block:'center'}));
+    await observe.click();
     await page.locator('#registrationRecords li').filter({hasText:'删除历史后仍可补记'}).waitFor();
     await page.evaluate(()=>localStorage.removeItem('liuyao_judgment_registrations_v1'));
-    await page.reload(); await page.locator('[data-tab="ai"]').click(); await page.locator('#toggleHistoryBtn').click();
+    await page.reload(); await page.locator('[data-tab="ai"]').click(); await page.locator('#openJournalBtn').click();
     await page.locator('#registrationLibrary > summary').click();
     assert(await page.locator('#chooseRegistrationFileBtn').isHidden());
     await page.locator('.registration-import > summary').click();
@@ -279,7 +282,7 @@ try {
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await page.locator('#registrationLibrary').screenshot({path:'test-results/reading/registration-library-'+engine+'-'+width+'.png'});
     await page.locator('#closeJournalBtn').click();await page.locator('#journalDialog').waitFor({state:'hidden'});
-    await page.locator('[data-tab="caster"]').click(); await page.locator('[data-mode="manual"]').click();
+    await page.locator('[data-tab="caster"]').click(); await selectCastingMode(page,'manual');
     for(let i=0;i<6;i++)await page.locator(`#manualLine${i}`).selectOption('8');
     await page.locator('#manualCastBtn').click();await page.locator('[data-tab="ai"]').click();
     await page.locator('#questionInput').fill('我目前只有这个名称“雾城对弈”，没有提供玩法规则，能否冲高段位？');

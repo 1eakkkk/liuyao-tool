@@ -3,20 +3,48 @@ const controls = new Map();
 let active = null, search = '', searchTimer;
 function closeMenu(focus = false) {
   if (!active) return;
-  const {button, menu} = active; active = null;
+  const {button, menu, positionObserver} = active; active = null;
+  positionObserver?.disconnect();
   button.setAttribute('aria-expanded','false'); menu.remove();
   if (focus) button.focus();
 }
 function sync() {
   for (const [select, button] of controls) {
     if (!select.isConnected) {controls.delete(select);continue;}
-    button.querySelector('span').textContent = select.selectedOptions[0]?.textContent || '请选择';
+    const selected = select.selectedOptions[0];
+    button.querySelector('span').textContent = selected?.dataset.triggerLabel || selected?.textContent || '请选择';
     button.disabled = select.disabled;
   }
   if (active?.select.disabled || (active && !active.button.getClientRects().length)) closeMenu();
 }
 export { sync as syncSelects };
+function positionMenu(entry) {
+  const {button, menu, dialog} = entry;
+  if (button.closest('[inert]') || !button.getClientRects().length) { closeMenu(); return; }
+  const box = button.getBoundingClientRect(), sheet = dialog?.getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const viewTop = viewport?.offsetTop ?? 0;
+  const viewBottom = viewTop + (viewport?.height ?? innerHeight);
+  const top = Math.max(viewTop, sheet?.top ?? 0) + 12;
+  const bottom = Math.min(viewBottom, sheet?.bottom ?? innerHeight) - 12;
+  const left = Math.max(0, sheet?.left ?? 0) + 12;
+  const right = Math.min(innerWidth, sheet?.right ?? innerWidth) - 12;
+  const spaceBelow = bottom - box.bottom - 6, spaceAbove = box.top - top - 6;
+  const below=spaceBelow>=Math.min(320,menu.childElementCount*44+12)||spaceBelow>=spaceAbove;
+  const height=Math.max(44,Math.min(320,below?spaceBelow:spaceAbove));
+  const width=Math.min(Math.max(box.width,200),right-left);
+  // Inside the dialog top layer, use its local coordinates so that the menu
+  // stays attached to the trigger while the sheet translates into view.
+  Object.assign(menu.style,{
+    position:dialog?'absolute':'fixed',width:`${width}px`,maxHeight:`${height}px`,
+    left:`${Math.max(left,Math.min(box.left,right-width))-(sheet?.left ?? 0)}px`,
+    top:'',bottom:'',
+    ...(below?{top:`${box.bottom+6-(sheet?.top ?? 0)}px`}:{bottom:`${(sheet?.bottom ?? innerHeight)-box.top+6}px`}),
+  });
+  entry.anchor = box;
+}
 function openMenu(select, button) {
+  if (button.closest('[inert]') || !button.getClientRects().length) return;
   if (active?.select === select) { closeMenu(true); return; }
   closeMenu();
   const menu = document.createElement('div'); menu.className='select-menu'; menu.id=`${select.id}-menu`;
@@ -32,14 +60,20 @@ function openMenu(select, button) {
       select.dispatchEvent(new Event('change',{bubbles:true})); sync(); closeMenu(true);
     }); menu.append(item); return item;
   });
-  (button.closest('dialog') || document.body).append(menu);
-  const box=button.getBoundingClientRect(), spaceBelow=innerHeight-box.bottom-12, spaceAbove=box.top-12;
-  const below=spaceBelow>=Math.min(320,items.length*44+12)||spaceBelow>=spaceAbove;
-  const height=Math.max(44,Math.min(320,below?spaceBelow:spaceAbove,innerHeight-24));
-  const width=Math.min(Math.max(box.width,200),innerWidth-24);
-  Object.assign(menu.style,{position:'fixed',width:`${width}px`,maxHeight:`${height}px`,left:`${Math.max(12,Math.min(box.left,innerWidth-width-12))}px`,
-    ...(below?{top:`${box.bottom+6}px`}:{bottom:`${innerHeight-box.top+6}px`})});
-  active={select,button,menu,anchor:box}; button.setAttribute('aria-expanded','true');
+  const dialog = button.closest('dialog');
+  (dialog || document.body).append(menu);
+  active={select,button,menu,dialog};
+  positionMenu(active);
+  button.setAttribute('aria-expanded','true');
+  if (typeof ResizeObserver !== 'undefined') {
+    const current = active;
+    current.positionObserver = new ResizeObserver(() => {
+      if (active === current) positionMenu(current);
+    });
+    for (let fold = button.closest('.accordion-expand'); fold; fold = fold.parentElement.closest('.accordion-expand')) {
+      current.positionObserver.observe(fold);
+    }
+  }
   const available=items.filter(i=>!i.disabled);
   (available.find(i=>i.getAttribute('aria-selected')==='true') || available[0])?.focus({preventScroll:true});
   const selected = document.activeElement;
@@ -75,13 +109,17 @@ export function enhanceSelect(select) {
   sync();
 }
 export function initializeSelects() {
-  document.querySelectorAll('select').forEach(enhanceSelect);
+  document.querySelectorAll('select:not([hidden],[data-segment-source])').forEach(enhanceSelect);
   document.addEventListener('change',sync);
   document.addEventListener('click',()=>queueMicrotask(sync));
   document.addEventListener('pointerdown',e=>{if(active&&!active.menu.contains(e.target)&&!active.button.contains(e.target))closeMenu();});
   window.addEventListener('resize',()=>closeMenu());
   document.addEventListener('scroll',e=>{
     if (!active || active.menu.contains(e.target)) return;
+    if (active.button.closest('.accordion-expand.open:not(.is-settled)')) {
+      positionMenu(active);
+      return;
+    }
     const box=active.button.getBoundingClientRect();
     if (Math.abs(box.top-active.anchor.top)>1 || Math.abs(box.left-active.anchor.left)>1) closeMenu();
   },true);

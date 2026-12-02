@@ -1,5 +1,5 @@
 import { createServer, preview } from 'vite';
-import {browserEngines,launchBrowser,openAppHelp,clipboardTestContext} from './browser-test-launch.js';
+import {browserEngines,launchBrowser,openAppHelp,clipboardTestContext, selectCastingMode } from './browser-test-launch.js';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { buildRulesAbRecord, buildRulesAiInput } from '../src/ai/rules-input.js';
@@ -29,7 +29,7 @@ try {
     await page.locator('[data-tab="ai"]').click();
     await page.locator('#questionInput').fill('固定 Phase 5 对照问题');
     await page.locator('[data-tab="caster"]').click();
-    await page.locator('[data-mode="manual"]').click();
+    await selectCastingMode(page,'manual');
     for (const [i, sum] of [7, 8, 9, 7, 6, 8].entries()) await page.locator(`#manualLine${i}`).selectOption(String(sum));
     await page.locator('#manualCastBtn').click();
     await page.locator('[data-tab="ai"]').click();
@@ -54,7 +54,8 @@ try {
     await page.locator('#toggleSettingsBtn, #aiSettings[open] #closeSettingsBtn').last().click();
     await page.locator('#apiKeyInput').fill('synthetic-phase5-key');
     await page.locator('#saveKeyBtn').click();
-    await page.locator('#toggleSettingsBtn, #aiSettings[open] #closeSettingsBtn').last().click();
+    await page.locator('#closeSettingsBtn').click();
+    await page.locator('#aiSettings').waitFor({state:'hidden'});
     const cast = await page.evaluate(() => JSON.parse(localStorage.getItem('liuyao_interpret_history')).at(-1).cast.canonical);
     const send = async (mode, selector, followUp = null) => {
       if (followUp) await page.locator('#followUpInput').fill(followUp);
@@ -89,7 +90,7 @@ try {
     await page.reload();
     assert.equal(await page.locator('#plateWrap table').count(),0);
     assert.equal(await page.locator('#aiResult').textContent(),'');
-    await page.locator('[data-tab="caster"]').click();await page.locator('[data-mode="manual"]').click();
+    await page.locator('[data-tab="caster"]').click();await selectCastingMode(page,'manual');
     for(const [i,sum] of [7,8,9,7,6,8].entries())await page.locator(`#manualLine${i}`).selectOption(String(sum));
     await page.locator('#manualCastBtn').click();
     await page.locator('[data-tab="ai"]').click();

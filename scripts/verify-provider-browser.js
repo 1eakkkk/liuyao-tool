@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { preview } from 'vite';
-import { browserEngines, launchBrowser } from './browser-test-launch.js';
+import { browserEngines, launchBrowser, selectCastingMode } from './browser-test-launch.js';
 
 const server = await preview({ preview: { host: '127.0.0.1', port: 4394, strictPort: true } });
 const site = server.resolvedUrls.local[0];
@@ -41,7 +41,7 @@ try {
         return route.fulfill({ contentType: 'text/event-stream', body: packet(raw) });
       });
       await page.goto(site);
-      await page.locator('[data-mode=manual]').click();
+      await selectCastingMode(page,'manual');
       for (let n = 0; n < 6; n++) await page.locator(`#manualLine${n}`).selectOption('8');
       await page.locator('#manualCastBtn').click();
       await page.locator('#gotoAiTabBtn').click();
@@ -50,7 +50,7 @@ try {
       assert.equal(await page.locator('#activeProviderName').textContent(), 'DeepSeek');
       assert.equal(await page.locator('#activeProviderState').textContent(), '已保存');
       assert(await page.locator('#apiKeyInput').evaluate(input => input.readOnly));
-      await page.locator('#aiProviderSelect').selectOption('custom');
+      await page.locator('#providerTabs [data-value=custom]').click();
       await page.locator('#providerBaseUrl').fill(endpoint + '/chat/completions/');
       await page.locator('#providerModel').fill('mock-model');
       await page.locator('#providerKey').fill('COMPAT_MOCK_KEY');
@@ -69,6 +69,8 @@ try {
       const width = await page.locator('#aiSettings').evaluate(el => ({ view: el.clientWidth, scroll: el.scrollWidth }));
       assert(width.scroll <= width.view + 1);
       await page.locator('#closeSettingsBtn').click();
+      await page.locator('#aiSettings').waitFor({state:'hidden'});
+      await page.waitForFunction(() => document.activeElement.id === 'toggleSettingsBtn');
       await page.locator('#questionInput').fill('这个计划适合怎样推进？');
       await page.locator('#readingMode').selectOption('legacy');
       const releaseOrdinary = holdReply();
@@ -82,8 +84,8 @@ try {
       await page.locator('#followUpBtn').click();
       await page.waitForFunction(() => document.querySelectorAll('#aiResult .convo-assistant:not(.convo-live)').length === 2);
       await page.locator('#readingMode').selectOption('structured');
-      await page.locator('#backgroundCheck summary').click();
-      assert(await page.locator('#backgroundProviderNote').isVisible());
+      await page.locator('#bgSwitch').click();
+      await page.locator('#backgroundProviderNote').waitFor({state:'visible'});
       assert(await page.locator('#backgroundSearchBtn').isHidden());
       const releaseStructured = holdReply();
       try {
@@ -106,6 +108,8 @@ try {
       await page.locator('#advancedSettings > summary').click();
       assert.equal(await page.locator('#modelSelect').inputValue(), 'deepseek-v4-pro');
       await page.locator('#closeSettingsBtn').click();
+      await page.locator('#aiSettings').waitFor({state:'hidden'});
+      await page.waitForFunction(() => document.activeElement.id === 'toggleSettingsBtn');
       await page.locator('#readingFollow').fill('再追问一次？');
       await page.locator('#readingFollowApi').click();
       await page.waitForFunction(() => document.querySelector('#readingStatus').textContent.includes('接口或模型已切换'));

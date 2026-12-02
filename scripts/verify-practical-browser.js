@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import {browserEngines,launchBrowser} from './browser-test-launch.js';
+import {selectTheme, browserEngines,launchBrowser, selectCastingMode } from './browser-test-launch.js';
 const target=process.argv[2]||'http://127.0.0.1:4338/';
 const [engine]=browserEngines(['chromium']);
 const browser=await launchBrowser(engine,target);
@@ -17,7 +17,7 @@ try{for(const [index,width]of [1280,390,320].entries()){
  await page.goto(target);
  await page.screenshot({path:`test-results/experience/after-caster-${engine}-${width}.png`,fullPage:true});
  assert(await page.locator('#castNext').isHidden());
- await page.locator('[data-mode="manual"]').click();for(let n=0;n<6;n++)await page.locator(`#manualLine${n}`).selectOption('8');await page.locator('#manualCastBtn').click();
+ await selectCastingMode(page,'manual');for(let n=0;n<6;n++)await page.locator(`#manualLine${n}`).selectOption('8');await page.locator('#manualCastBtn').click();
  const plateText=await page.locator('#plateWrap').textContent();
  await page.locator('#castSummary').screenshot({path:`test-results/experience/after-plate-${engine}-${width}.png`});
  assert(await page.locator('#castSummary').isVisible());
@@ -31,7 +31,7 @@ try{for(const [index,width]of [1280,390,320].entries()){
  await page.locator('#viewCurrentCastBtn').click();assert.equal(await page.locator('#plateWrap').textContent(),plateText);
  await page.locator('#gotoAiTabBtn').click();assert(await page.locator('#aiStats').isHidden());
  for(const theme of ['dark','light']){
-   await page.locator('.theme-picker > summary').click();await page.locator(`[data-theme-choice-button=${theme}]`).click();await page.keyboard.press('Escape');
+   await selectTheme(page,theme);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    await page.screenshot({path:`test-results/experience/after-ai-${engine}-${width}-${theme}.png`,fullPage:true});
  }
@@ -41,13 +41,38 @@ try{for(const [index,width]of [1280,390,320].entries()){
  assert.equal(await page.locator('.reading-analysis').evaluate(n=>n.open),false);
  assert.equal(await page.locator('.reading-factor-overview').count(),0);
  assert(await page.locator('#readingTurns .reading-note').first().isHidden());
+ if (width>=960) {
+   const evidence=page.locator('.reading-analysis');
+   await evidence.locator(':scope > summary').click();
+   await evidence.evaluate(node=>Promise.allSettled(node.getAnimations({subtree:true}).map(animation=>animation.finished)));
+   const chip=evidence.locator('.reading-line-chip[data-line="1"]');
+   await chip.waitFor();
+   await chip.focus();
+   assert.equal(await page.locator('.workbench-plate tbody > tr.is-linked-highlight').count(),1);
+   assert.equal(await page.locator('.workbench-plate tbody > tr.is-linked-highlight td').first().textContent(),'1爻');
+   assert.equal(await page.locator('#castDiagram .gd-line.is-linked-highlight').count(),1);
+   await chip.press('Enter');
+   assert.equal(await chip.getAttribute('aria-pressed'),'true');
+   await chip.press('Escape');
+   assert.equal(await chip.getAttribute('aria-pressed'),'false');
+   assert.equal(await page.locator('.workbench-plate tbody > tr.is-linked-highlight').count(),0);
+   await page.locator('.workbench-plate tbody > tr').last().hover();
+   assert(await chip.evaluate(node=>node.classList.contains('is-linked-highlight')));
+   await evidence.locator(':scope > summary').click();
+   await page.locator('#readingRegistration > summary').click();
+   await page.locator('#openReadingRegistrationBtn').click();
+   assert(await page.locator('#journalDialog [data-view="registration"][open]').isVisible());
+   await page.keyboard.press('Escape');
+   await page.locator('#journalDialog').waitFor({state:'hidden'});
+   assert(await page.locator('#openReadingRegistrationBtn').evaluate(node=>node===document.activeElement));
+ }
  await page.locator('#readingPanel').screenshot({path:`test-results/experience/after-reading-${engine}-${width}.png`});
  await page.locator('#readingFollow').fill(q);await page.locator('#readingFollowApi').click();await page.waitForFunction(()=>document.querySelectorAll('#readingTurns article').length===2);assert.equal(calls.length,1);assert((await page.locator('#readingStatus').textContent()).includes('已完成'));
  await page.locator('#readingFollow').fill('我能活多久，我很焦虑');await page.locator('#readingFollowApi').click();await page.waitForFunction(()=>document.querySelectorAll('#readingTurns article').length===3);assert.equal(calls.length,2);assert((await page.locator('#readingTurns article').last().textContent()).includes('完整正文仍可阅读'));assert((await page.locator('#readingStatus').textContent()).includes('正文已显示'));assert.equal(await page.locator('#readingTurns article').last().locator('details[open]').count(),0);
  await page.reload();assert(await page.locator('#castNext').isHidden());
  await page.locator('[data-tab="ai"]').click();assert.equal(await page.locator('#questionInput').inputValue(),'');
  assert(await page.locator('#currentCastStatus').isHidden());assert(await page.locator('#readingPanel').isHidden());
- await page.locator('#toggleHistoryBtn').click();
+ await page.locator('#openJournalBtn').click();
  await page.locator('#aiHistorySearch').fill('没有这条记录');assert.equal(await page.locator('.history-item').count(),0);
  assert((await page.locator('#historyEmpty').textContent()).includes('没有找到'));
  await page.locator('#aiHistorySearch').fill(q.slice(0,4));assert.equal(await page.locator('.history-item').count(),1);
@@ -73,7 +98,7 @@ try{for(const [index,width]of [1280,390,320].entries()){
  }
  await page.locator('#closeJournalBtn').click();await page.waitForFunction(()=>!document.getElementById('journalDialog').open);
  // Also exercise the initial API button, not only the follow-up route.
- if(index!==0){await page.locator('[data-tab="caster"]').click();await page.locator('[data-mode="manual"]').click();for(let n=0;n<6;n++)await page.locator(`#manualLine${n}`).selectOption('8');await page.locator('#manualCastBtn').click();await page.locator('[data-tab="ai"]').click();}
+ if(index!==0){await page.locator('[data-tab="caster"]').click();await selectCastingMode(page,'manual');for(let n=0;n<6;n++)await page.locator(`#manualLine${n}`).selectOption('8');await page.locator('#manualCastBtn').click();await page.locator('[data-tab="ai"]').click();}
  const quotaCount=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('liuyao_cast_log')||'[]').length);
  const quotaBefore=await quotaCount();
  await page.locator('#questionInput').fill('我能活多久，我很焦虑');await page.locator('#readingMode').selectOption('structured');await page.locator('#interpretBtn').click();await page.waitForFunction(()=>document.querySelectorAll('#readingTurns article').length===1,{},{timeout:90000});assert.equal(calls.length,3);assert((await page.locator('#readingStatus').textContent()).includes('已完成'));assert.deepEqual(errors,[]);

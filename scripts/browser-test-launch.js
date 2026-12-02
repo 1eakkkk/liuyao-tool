@@ -8,10 +8,10 @@ export function browserEngines(defaults=['chromium','webkit']) {
  return [...new Set(names)];
 }
 
-export function launchBrowser(engine,target) {
+export function launchBrowser(engine,target,options={}) {
  const executable=process.env.BROWSER_EXECUTABLE;
  const remote=target&&!['localhost','127.0.0.1','[::1]'].includes(new URL(target).hostname);
- return types[engine].launch({headless:true,
+ return types[engine].launch({headless:true,...options,
   ...(engine==='chromium'?(executable?{executablePath:executable}:{channel:process.env.BROWSER_CHANNEL||'msedge'}):{}),
   ...(remote&&process.env.HTTPS_PROXY?{proxy:{server:process.env.HTTPS_PROXY}}:{})});
 }
@@ -35,6 +35,17 @@ export async function selectAppPanel(page,name) {
   if(await menu.count()&&!await menu.evaluate(node=>node.open))await menu.locator(':scope > summary').click();
  }
  await page.locator(`[data-tab="${name}"]`).click();
+}
+
+export async function selectCastingMode(page, mode) {
+ const options=page.locator('.mode-settings');
+ if(!await options.evaluate(details=>details.open)) await options.locator('summary').click();
+ const choice=mode==='manual'?'[data-mode=manual]':`[data-pace=${mode}]`;
+ await options.locator(choice).click();
+}
+
+export async function selectTheme(page, mode) {
+ if(await page.locator('html').getAttribute('data-theme')!==mode)await page.locator('#themeToggle').click();
 }
 
 export async function openAppHelp(page) {

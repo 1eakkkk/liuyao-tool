@@ -19,6 +19,24 @@ function renderConversation(){
 }
 
 
+// End the transient turn without discarding earlier replies or text already received.
+function finishLiveFailure(){
+  const live = aiResult.querySelector('.convo-live');
+  if (!live) return false;
+  const notice = document.createElement('p');
+  notice.className = 'convo-feedback';
+  if (live.classList.contains('convo-thinking')) {
+    notice.textContent = '本次生成未完成';
+    live.replaceWith(notice);
+  } else {
+    live.classList.remove('convo-live');
+    live.querySelector('.convo-cursor')?.remove();
+    notice.textContent = '本次生成未完成，已保留收到的内容';
+    live.after(notice);
+  }
+  return true;
+}
+
 // ---- 流式文字真正开始吐之前（模型还在思考/推理阶段）调用：显示"正在思考中…Ns"，
 // 秒数跳字跳动，比干等着一个空光标看着更有反馈感。等第一个delta到了就切到 renderLive。----
 function renderThinking(questionText, seconds){
@@ -110,4 +128,4 @@ function showPromptOutput(text){
   promptOutputBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-export { turnHtml, renderConversation, renderThinking, withThinkingIndicator, renderLive, hidePromptExportBoxes, showStopBtn, hideStopBtn, showPromptOutput };
+export { turnHtml, renderConversation, finishLiveFailure, renderThinking, withThinkingIndicator, renderLive, hidePromptExportBoxes, showStopBtn, hideStopBtn, showPromptOutput };

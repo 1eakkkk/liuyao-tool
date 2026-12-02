@@ -16,6 +16,9 @@ function updateApiKeyStatus(){
   apiKeyStatus.classList.toggle('no-key', !deepseekReady);
   document.getElementById('activeProviderName').textContent = providerDisplayName(provider);
   document.getElementById('activeProviderState').textContent = ready ? '已保存' : '待配置';
+  const badge = document.getElementById('composerProviderStatus');
+  badge.textContent = `${providerDisplayName(provider)} · ${ready ? '已就绪' : '待配置'}`;
+  badge.parentElement.dataset.ready = String(ready);
   document.getElementById('providerDraftStatus').hidden = document.getElementById('aiProviderSelect').value === provider.id;
   interpretBtn.setAttribute('aria-haspopup', ready ? 'false' : 'dialog');
   promptBtn.classList.add('ghost');
@@ -72,7 +75,7 @@ export function initializeProviderSettings() {
     saved = loadProviderSettings().profiles[select.value];
     const official = select.value === 'deepseek';
     el('deepseekKeyFields').hidden = !official;
-    el('compatibleProviderFields').hidden = official;
+    el('compatibleProviderFold').open = !official;
     el('modelSelect').closest('.settings-group').hidden = !official;
     el('priceOverrideGroup').hidden = !official;
     base.value = saved?.baseUrl || PROVIDER_BASES[select.value];
@@ -93,7 +96,7 @@ export function initializeProviderSettings() {
   }
   function resetDraft() {
     select.value = activeProvider().id;
-    renderDraft();
+    select.dispatchEvent(new Event('change'));
   }
   select.addEventListener('change', renderDraft);
   base.addEventListener('input', () => {

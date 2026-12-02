@@ -21,11 +21,18 @@ function boldPillarsHtml(text){
 
 
 // One short entrance for content changes; rapid switching cancels the old motion.
+export function replayStagger(scope) {
+  const modules = [...scope.querySelectorAll('.stagger-in')];
+  for (const module of modules) module.classList.remove('stagger-in');
+  scope.getBoundingClientRect();
+  for (const module of modules) module.classList.add('stagger-in');
+}
+
 function replayFadeIn(el){
   el.getAnimations().forEach(animation => animation.cancel());
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  el.animate([{opacity:.65,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{
-    duration:240,easing:getComputedStyle(document.documentElement).getPropertyValue('--ui-ease-out').trim() || 'ease-out'
+  el.animate([{opacity:0,transform:'translateY(14px) scale(.988)'},{opacity:1,transform:'none'}],{
+    duration:600,easing:getComputedStyle(document.documentElement).getPropertyValue('--ease-silk').trim()
   });
 }
 

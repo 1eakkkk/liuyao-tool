@@ -4,7 +4,18 @@
 <head>
 <script>
 // Apply before paint to avoid a light flash when restoring dark mode.
-(()=>{let choice="system";try{const saved=localStorage.getItem("liuyao_theme");if(["light","dark","system"].includes(saved))choice=saved;}catch{}document.documentElement.dataset.themeChoice=choice;document.documentElement.dataset.theme=choice==="system"?(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches?"dark":"light"):choice;})();
+(()=>{
+  const root=document.documentElement;
+  let choice="system",accent="sage";
+  try{
+    const theme=localStorage.getItem("liuyao_theme"), color=localStorage.getItem("liuyao_accent");
+    if(["light","dark","system"].includes(theme))choice=theme;
+    if(["sage","ink","indigo","sand","cinnabar"].includes(color))accent=color;
+  }catch{}
+  root.dataset.themeChoice=choice;
+  root.dataset.theme=choice==="system"?(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches?"dark":"light"):choice;
+  root.dataset.accent=accent;
+})();
 </script>
 <meta charset="UTF-8">
 <title>一念六爻</title>
@@ -14,7 +25,7 @@
 <meta property="og:title" content="一念六爻">
 <meta property="og:description" content="三钱物理起卦 · 纳甲排盘 · 可核验依据的 AI 六爻工具">
 <meta property="og:url" content="https://liuyao.1eak.me/">
-<meta name="theme-color" content="#fafbf9">
+<meta name="theme-color" content="#f2f1ec">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='8' fill='%23233832'/%3E%3Cpath d='M8 6h16M8 10h6m4 0h6M8 14h16M8 22h16M8 26h6m4 0h6' fill='none' stroke='%23f5f0e5' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M8 18h6m4 0h6' fill='none' stroke='%23e2a090' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <script>
@@ -28,10 +39,8 @@
 if('scrollRestoration' in history){ history.scrollRestoration = 'manual'; }
 window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
 </script>
-<link rel="stylesheet" href="./src/styles/main.css">
-<link rel="stylesheet" href="./src/styles/interface.css">
-<link rel="stylesheet" href="./src/styles/editorial.css">
-<link rel="stylesheet" href="./src/styles/experience.css">
+<link rel="stylesheet" href="./src/styles/prototype.css">
+<link rel="stylesheet" href="./src/styles/site.css">
 </head>
 <body class="experience">
 <a class="skip-link" href="#mainContent">跳到主要内容</a>
@@ -47,7 +56,7 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
   面板切换靠 .panel.active 类 + roving tabindex，逻辑在 script 区 "tabs" 一节。
 ================================================================== -->
 
-<div id="toastWrap" role="status" aria-live="polite"></div>
+<div id="toastWrap" role="status" aria-live="polite"><div class="toast toast-pill"></div></div>
 
 <div class="onboard-overlay" id="onboardOverlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">
   <div class="onboard-card">
@@ -84,27 +93,59 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
   </div>
 </div>
 
-<header class="hero app-header">
-  <a class="site-brand" href="#caster" aria-label="一念六爻首页"><span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span><h1>一念六爻</h1></a>
-  <nav class="tabs" role="tablist" aria-label="页面导航">
+<header class="app-header topbar"><div class="topbar-inner">
+  <a class="site-brand brand" href="#caster" aria-label="一念六爻首页"><span class="brand-mark" aria-hidden="true">爻</span><span class="brand-title">一念六爻</span></a>
+  <nav class="tabs seg-track" role="tablist" aria-label="页面导航">
     <button class="tab-btn active" data-tab="caster" role="tab" id="tabbtn-caster" aria-selected="true" aria-controls="caster" tabindex="0"><svg class="action-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h6m4 0h6M4 18h16"/></svg>起卦排盘</button>
     <button class="tab-btn" data-tab="ai" role="tab" id="tabbtn-ai" aria-selected="false" aria-controls="ai" tabindex="-1"><svg class="action-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-2-2-5-2.4-9-2v14c3.8-.4 6.8.2 9 2 2.2-1.8 5.2-2.4 9-2V4c-4-.4-7 0-9 2Zm0 0v14"/></svg>AI 解卦</button>
   </nav>
-  <div class="header-tools">
-    <button class="header-journal" id="openJournalBtn" type="button" aria-haspopup="dialog">卦簿<span class="journal-count" id="journalBadge" hidden></span></button>
-    <details class="learning-menu"><summary>学习<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary>
+  <div class="dock-wrap"><div class="header-tools header-dock">
+    <button class="dock-btn header-journal" id="openJournalBtn" aria-expanded="false" aria-controls="journalDialog" type="button" aria-label="卦簿" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h13v16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm1 0v16m3-11h5m-5 4h5"/></svg><span class="tool-label dock-text">卦簿</span><span class="journal-count" id="journalBadge" hidden></span></button>
+    <button class="dock-btn" id="openSettingsBtn" type="button" aria-label="解读设置" aria-haspopup="dialog" aria-controls="aiSettings" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg><span class="dock-text">设置</span></button>
+    <details class="learning-menu" name="header-menu"><summary class="dock-btn" aria-label="学习与帮助"><svg class="learning-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v14M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Z"/></svg><span class="tool-label dock-text">学习</span></summary>
       <nav class="learning-nav" aria-label="学习资料"><button class="tab-btn" data-tab="basics" role="button" id="tabbtn-basics" aria-pressed="false" aria-controls="basics" tabindex="0">基础知识<span>阴阳、五行与八卦</span></button><button class="tab-btn" data-tab="guide" role="button" id="tabbtn-guide" aria-pressed="false" aria-controls="guide" tabindex="0">断卦入门<span>从排盘到理解依据</span></button><button type="button" class="learning-help" id="openHelpMenuBtn">如何使用<span>起卦、解读和数据保存</span></button></nav>
     </details>
-    <details class="theme-picker"><summary title="切换主题" aria-label="切换主题"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg><span>主题</span></summary><div class="theme-switch" role="group" aria-label="界面主题"><button type="button" data-theme-choice-button="light" aria-pressed="false">日间</button><button type="button" data-theme-choice-button="dark" aria-pressed="false">夜间</button><button type="button" data-theme-choice-button="system" aria-pressed="true">跟随系统</button></div></details>
-    <button class="help-fab" id="helpFab" title="使用帮助" aria-label="使用帮助"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/></svg></button>
+    <button type="button" id="paletteBtn" class="dock-btn dock-icon-only" aria-label="主题色盘" aria-expanded="false" aria-controls="palettePopover"><span class="swatch-indicator"></span></button>
+    <button type="button" id="themeToggle" class="dock-btn dock-icon-only" aria-label="切换日夜"><span class="theme-glyph" aria-hidden="true">◐</span></button>
+    <button class="help-fab" id="helpFab" hidden title="使用帮助" aria-label="使用帮助"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/></svg></button>
   </div>
+    <div class="palette-popover" id="palettePopover" inert>
+          <div class="palette-header">
+            <span>主题色</span>
+            <span id="currentThemeModeLabel">浅色</span>
+          </div>
+          <div class="palette-grid">
+            <button class="swatch-option selected" type="button" data-accent-choice="sage" aria-pressed="false">
+              <span class="swatch-left"><span class="swatch-dot" style="background:#465E53;"></span><span>松烟青绿</span></span>
+              <span class="swatch-check">✓</span>
+            </button>
+            <button class="swatch-option" type="button" data-accent-choice="ink" aria-pressed="false">
+              <span class="swatch-left"><span class="swatch-dot" style="background:#323430;"></span><span>曜墨素银</span></span>
+              <span class="swatch-check">✓</span>
+            </button>
+            <button class="swatch-option" type="button" data-accent-choice="indigo" aria-pressed="false">
+              <span class="swatch-left"><span class="swatch-dot" style="background:#425970;"></span><span>霁蓝靛青</span></span>
+              <span class="swatch-check">✓</span>
+            </button>
+            <button class="swatch-option" type="button" data-accent-choice="sand" aria-pressed="false">
+              <span class="swatch-left"><span class="swatch-dot" style="background:#7A634A;"></span><span>檀木暖棕</span></span>
+              <span class="swatch-check">✓</span>
+            </button>
+            <button class="swatch-option" type="button" data-accent-choice="cinnabar" aria-pressed="false">
+              <span class="swatch-left"><span class="swatch-dot" style="background:#8D4B43;"></span><span>绛红朱砂</span></span>
+              <span class="swatch-check">✓</span>
+            </button>
+      </div>
+      <button class="ghost-action system-theme" type="button" data-theme-choice-button="system" aria-pressed="false">跟随系统</button>
+    </div>
+  </div></div>
 </header>
 
-<main id="mainContent">
+<main class="stage-container" id="mainContent">
 <p id="workspaceResetNotice" class="reading-note" role="status" hidden></p>
 
 <!-- ===================== TAB 1 ===================== -->
-<div class="panel" id="basics" role="tabpanel" aria-labelledby="tabbtn-basics" tabindex="0">
+<div class="panel view-section" id="basics" role="tabpanel" aria-labelledby="tabbtn-basics" tabindex="0">
 
   <section class="block block-collapse">
     <h2>八卦：三爻定象</h2>
@@ -192,48 +233,62 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
 </div>
 
 <!-- ===================== TAB 2 ===================== -->
-<div class="panel active" id="caster" role="tabpanel" aria-labelledby="tabbtn-caster" tabindex="0">
+<div class="panel view-section active" id="caster" role="tabpanel" aria-labelledby="tabbtn-caster" tabindex="0">
   <section class="block casting-workspace" aria-label="起卦排盘">
     <div class="caster-box">
-      <div class="caster-controls">
-        <header class="question-heading">
-          <div class="coin-setting" aria-hidden="true"><img class="casting-coins" src="./src/assets/casting-coins.webp" alt="" width="362" height="240" fetchpriority="high"></div>
-          <h2 class="casting-title"><label for="castQuestionInput">这一卦，想问什么？</label></h2>
+      <div class="caster-controls split-hero">
+        <header class="question-heading hero-visual-side">
+          <div class="coin-setting coin-orbit-box stagger-in" style="--d:0" aria-hidden="true"><img class="casting-coins" src="./src/assets/casting-coins.webp" alt="" width="362" height="240" fetchpriority="high"></div>
+          <p class="hero-eyebrow stagger-in" style="--d:1">火珠林纳甲法</p>
+          <h2 class="casting-title hero-heading stagger-in" style="--d:2"><label for="castQuestionInput">这一卦，想问什么？</label></h2>
+          <p class="casting-description hero-desc balance-text stagger-in" style="--d:3">定意而后起卦。程序排定事实，模型推演象意，所有记录只留在当前浏览器。</p>
         </header>
-        <div class="question-composer">
-          <textarea id="castQuestionInput" aria-label="所问之事" maxlength="500" rows="2" autocomplete="off" placeholder="写下此刻在意的一件事，也可以默念…"></textarea>
-        <div class="cast-mode-toggle" id="castModeToggle">
-          <button type="button" class="mode-btn active" data-mode="system" aria-pressed="true">铜钱摇卦</button>
-          <button type="button" class="mode-btn" data-mode="manual" aria-pressed="false">手动录入</button>
-        </div>
-
-        <div id="systemCastPanel">
-          <label class="visually-hidden" for="castPace">起卦节奏</label><select id="castPace"><option value="step">逐爻投掷</option><option value="all">连续投六爻</option></select><button class="cast-btn" id="castBtn"><svg class="action-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.3"/><path d="M9.7 9.7h4.6v4.6H9.7z"/></svg>开始摇卦</button>
+        <div class="question-composer composer-card stagger-in" style="--d:4">
+          <div class="composer-inner-well">
+          <textarea class="composer-textarea" id="castQuestionInput" aria-label="所问之事" maxlength="500" rows="3" autocomplete="off" placeholder="写下此刻真正牵挂的一件事，也可以先默念后直接摇卦…"></textarea></div>
+          <div class="cast-options tile-grid">
+            <details class="mode-settings" name="cast-options">
+              <summary id="castModeTile" class="cast-tile control-tile"><span class="tile-icon-well"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M9.5 9.5h5v5h-5z"/></svg></span><span class="tile-text"><span class="tile-label">起卦方式</span><strong class="tile-value" id="castModeValue">逐爻亲投</strong></span><span class="tile-chevron" aria-hidden="true">▾</span></summary>
+              <div class="cast-option-body mode-chooser-tray">
+                <div class="cast-mode-toggle" id="castModeToggle" role="group" aria-label="选择起卦方式">
+                  <button type="button" class="mode-btn mode-option-card" data-mode="system" data-pace="quick" aria-pressed="false"><strong class="mode-option-title">一键摇卦</strong><small class="mode-option-sub">直出六爻</small></button>
+                  <button type="button" class="mode-btn mode-option-card" data-mode="system" data-pace="all" aria-pressed="false"><strong class="mode-option-title">逐爻慢摇</strong><small class="mode-option-sub">自动连投</small></button>
+                  <button type="button" class="mode-btn mode-option-card" data-mode="system" data-pace="step" aria-pressed="true"><strong class="mode-option-title">逐爻亲投</strong><small class="mode-option-sub">每次一爻</small></button>
+                  <button type="button" class="mode-btn mode-option-card" data-mode="manual" aria-pressed="false"><strong class="mode-option-title">手动录入</strong><small class="mode-option-sub">填写六爻</small></button>
+                </div>
+                <div id="manualCastPanel" class="accordion-expand" inert>
+                  <div class="accordion-inner">
+                    <div class="manual-lines" id="manualLines"></div>
+                    <p id="manualCastStatus" class="reading-note" role="status"></p>
+                  </div>
+                </div>
+              </div>
+            </details>
+            <details class="calendar-settings" name="cast-options">
+              <summary class="cast-tile control-tile"><span class="tile-icon-well"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg></span><span class="tile-text"><span class="tile-label">取用时间</span><strong class="tile-value" id="castTimeValue">此刻</strong></span><span class="tile-chevron" aria-hidden="true">▾</span></summary>
+              <div class="cast-option-body calendar-option-body time-tray">
+                <label for="dayGanzhi">仅指定日柱</label>
+                <select id="dayGanzhi"></select>
+                <div class="day-lookup-row">
+                  <div><label for="dayLookupDate">公历日期</label><input type="date" id="dayLookupDate" min="1900-01-01" max="2100-12-31"></div>
+                  <div><label for="dayLookupTime">时间（可选）</label><input type="time" id="dayLookupTime"></div>
+                </div>
+                <p class="cast-calendar-note">按设备本地时间排盘，零点换日，年、月柱按节气。仅指定日柱时不推定年月时柱。</p>
+              </div>
+            </details>
+          </div>
+          <div class="cast-actions ritual-enter" style="--d:3">
+            <div id="systemCastPanel">
+              <select id="castPace" aria-label="起卦节奏" hidden><option value="step">逐爻亲投</option><option value="all">逐爻慢摇</option><option value="quick">一键摇卦</option></select>
+              <button class="cast-btn sculpted-cta" id="castBtn" type="button" aria-describedby="castQuotaHint"><span class="cta-main-label">开始摇卦 <span class="cta-arrow" aria-hidden="true">→</span></span><span class="cast-quota-badge cta-pill-counter" aria-hidden="true">余 3/3</span></button>
+            </div>
+            <button class="cast-btn sculpted-cta" id="manualCastBtn" type="button" aria-describedby="castQuotaHint" hidden><span class="cta-main-label">生成排盘 <span class="cta-arrow" aria-hidden="true">→</span></span><span class="cast-quota-badge cta-pill-counter" aria-hidden="true">余 3/3</span></button>
+            <div class="cast-quota-hint" id="castQuotaHint"></div>
+          </div>
           <div class="coin-log" id="coinLog"></div>
-
-        </div>
-
-        <div id="manualCastPanel" style="display:none;">
-          <div class="manual-lines" id="manualLines"></div>
-          <p id="manualCastStatus" class="reading-note" role="status"></p>
-          <button class="cast-btn" id="manualCastBtn">生成排盘</button>
-        </div>
-        </div>
-        <div class="cast-context">
-        <details class="calendar-settings"><summary>起卦时间 · 默认此刻</summary>
-        <label for="dayGanzhi">起卦日的干支（用于起六神、算空亡）</label>
-        <select id="dayGanzhi"></select>
-        <div class="day-lookup-row">
-          <label for="dayLookupDate" class="day-lookup-label">按公历日期反查 →</label>
-          <input type="date" id="dayLookupDate" min="1900-01-01" max="2100-12-31"><label for="dayLookupTime" class="day-lookup-label">时间（可选）</label><input type="time" id="dayLookupTime">
-        </div>
-
-        <p class="desc" style="font-size:12px;margin:8px 0">按设备本地时间、零点换日，年/月柱按节气。交节时刻为近似计算；仅录入日柱时不推定年月时柱。</p>
-        </details>
-        <div class="cast-quota-hint" id="castQuotaHint"></div>
         </div>
       </div>
-      <div class="cast-result">
+      <div class="cast-result plate-card">
         <div class="cast-summary" id="castSummary" tabindex="-1" hidden>
           <div id="castDiagram"></div>
           <dl id="castCalendarSummary" class="cast-calendar-summary" aria-label="四柱与旬空">
@@ -262,6 +317,9 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
         </div>
       </div>
       <div id="factCheckPanel" class="fact-check-panel" hidden></div>
+      <section id="castWorkbench" class="cast-workbench studio-grid" aria-label="左盘右断" hidden>
+        <div class="workbench-plate stagger-in" style="--d:0" role="region" aria-label="当前卦盘"></div>
+      </section>
     </div>
   </section>
 
@@ -269,7 +327,7 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
 </div>
 
 <!-- ===================== TAB 3 ===================== -->
-<div class="panel" id="guide" role="tabpanel" aria-labelledby="tabbtn-guide" tabindex="0">
+<div class="panel view-section" id="guide" role="tabpanel" aria-labelledby="tabbtn-guide" tabindex="0">
   <section class="block">
     <h2>断卦要看什么</h2>
     <p class="desc">六爻是一套很成体系的推演方法，入门顺序大致是这样：</p>
@@ -394,28 +452,36 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
 </div>
 
 <!-- ===================== TAB 4 ===================== -->
-<div class="panel" id="ai" role="tabpanel" aria-labelledby="tabbtn-ai" tabindex="0">
-  <section class="block">
-    <div class="reading-intro"><h2>读这一卦</h2><p class="desc">对照卦盘看判断，留下可以回头核验的依据。</p></div>
-    <!-- 排盘数据虽然一直存在内存里的 window.lastCastData，但跳转过来之后界面上
-         完全看不出来——用户点"AI 解读"之前只能凭记忆或信任系统。这里补一条
-         轻量状态提示，有 lastCastData 就渲染当前是哪一卦，没有就不显示，
-         成本很低，不用重新实现一份排盘表格。 -->
+<div class="panel view-section" id="ai" role="tabpanel" aria-labelledby="tabbtn-ai" tabindex="0">
+  <section class="reading-workspace reading-column" id="readingWorkspace">
     <div class="ai-box">
-    <div class="reading-composer">
+    <div class="reading-composer studio-composer-card stagger-in" style="--d:1">
+      <div class="composer-head">
+        <h2>问策断卦</h2>
+        <button type="button" class="provider-pill" id="toggleSettingsBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="aiSettings"><span class="status-dot" aria-hidden="true"></span><span id="composerProviderStatus"></span></button>
+      </div>
     <div class="current-cast-status" id="currentCastStatus" style="display:none;">
       <span id="currentCastSummary"></span>
-      <button type="button" class="text-action" id="viewCurrentCastBtn">查看盘面</button>
+      <button type="button" class="text-action" id="viewCurrentCastBtn" aria-controls="castSummary"><span class="plate-shortcut-mobile">看盘面 <span aria-hidden="true">↑</span></span><span class="plate-shortcut-desktop">定位左盘 <span aria-hidden="true">←</span></span></button>
     </div>
-      <label class="question-label" for="questionInput">想问的问题</label>
-      <textarea id="questionInput" autocomplete="off" aria-label="想问的问题" maxlength="500" placeholder="写下你的问题，以及会影响判断的背景。"></textarea>
+      <div class="studio-question-well">
+      <textarea class="studio-question-input" id="questionInput" autocomplete="off" aria-label="想问的问题" maxlength="500" aria-describedby="readingQuestionStatus" placeholder="写下你的问题，以及会影响判断的背景。"></textarea>
       <div class="char-counter" id="questionCharCounter">0 / 500 字</div>
-      <div class="reading-mode"><label for="readingMode">解读方式</label>
-        <select id="readingMode" autocomplete="off"><option value="" selected disabled>选择</option><option value="legacy">普通解读</option><option value="structured">结构化解读 · 结论与依据</option></select>
-        <p id="readingModeNote" hidden>先看结论，需要时再展开依据。</p>
+      <p id="readingQuestionStatus" class="reading-note" role="status"></p></div>
+      <select id="readingMode" class="segment-source" data-segment-source tabindex="-1" aria-hidden="true" aria-label="解读方式" autocomplete="off"><option value="" selected disabled>选择</option><option value="legacy">普通解读</option><option value="structured">结构化解读 · 结论与依据</option></select>
+      <div class="studio-toolbar">
+        <div class="studio-toolbar-left"><div class="reading-mode-field"><div class="seg-track" id="readModeTabs" role="group" aria-label="解读方式" aria-describedby="readingModeHint readingInputStatus" data-segment-for="readingMode" tabindex="-1"><span class="seg-thumb" aria-hidden="true"></span><button type="button" data-value="structured" aria-pressed="false">结构化依据</button><button type="button" data-value="legacy" aria-pressed="false">普通解读</button></div>
+          <p id="readingModeHint" class="reading-note">请选择解读方式</p>
+          <p id="readingInputStatus" class="reading-note" role="status"></p></div>
+          <div id="backgroundCheck" hidden><button type="button" class="switch-chip" id="bgSwitch" role="switch" aria-checked="false" aria-controls="backgroundFields"><span>核实背景</span><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span></button></div>
+        </div>
+        <div class="studio-toolbar-right compose-actions">
+          <button class="ai-btn pill-action-btn" id="promptBtn">用其他 AI 解读</button>
+          <button class="ai-btn compact-cta" id="interpretBtn">AI 解读 <span aria-hidden="true">→</span></button>
+          <button class="ai-btn pill-action-btn stop" id="stopGenBtn" style="display:none;">停止生成</button>
+        </div>
       </div>
-      <details id="backgroundCheck" class="background-check" hidden>
-        <summary>核实背景（可选）</summary>
+        <div id="backgroundFields" class="accordion-expand" inert><div class="accordion-inner"><div class="background-fields">
         <p id="backgroundProviderNote" hidden>联网核实仅支持 DeepSeek 官方接口。</p>
         <div id="backgroundProviderControls">
         <p class="reading-note">只填公开对象名称，不填私人问题。使用 DeepSeek 搜索及 Jina 公开网页读取，搜索会产生 API 费用。</p>
@@ -426,18 +492,9 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
         <div id="backgroundSources"></div>
         <label id="backgroundConfirmLabel" class="background-confirm" hidden><input id="backgroundConfirm" type="checkbox">我已核对对象及适用模式，将此背景用于当前问题</label>
         </div>
-      </details>
-      <p id="readingInputStatus" class="reading-note" role="status"></p>
-      <div class="ai-row compose-actions">
-        <button class="ai-btn" id="interpretBtn">AI 解读</button>
-        <button class="ai-btn ghost" id="promptBtn">用其他 AI 解读</button>
-        <button class="ai-btn stop" id="stopGenBtn" style="display:none;">停止生成</button>
-      </div>
-      <div class="ai-row compose-tools">
-        <button class="ai-btn ghost" id="toggleSettingsBtn" aria-expanded="false" aria-controls="aiSettings">设置</button>
-        <button class="ai-btn ghost" id="toggleHistoryBtn" aria-expanded="false" aria-controls="historyPanel">问卦记录</button>
-        <span class="ai-status" id="aiStatus" role="status"></span>
-      </div>
+        </div></div></div>
+      <p id="readingModeNote" class="reading-note" hidden>先看结论，需要时再展开依据。</p>
+      <span class="ai-status" id="aiStatus" role="status"></span>
     </div>
 
       <!-- 提示词导出结果：不经本站API Key，把完整提示词（人设+回复风格+这次排盘+问题）
@@ -446,7 +503,7 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
            提示词本身用"========"分隔符包住角色规则和排盘数据两部分，并在结尾重复一遍"不要前言/不要Markdown"
            的要求——因为普通AI对话框没有系统/用户角色区分，只能靠这种"分隔符+首尾呼应"的排版技巧提高对方AI
            照办的概率，具体拼法见 buildExportPromptText。 -->
-      <div class="prompt-output-box" id="promptOutputBox" style="display:none;">
+      <div class="prompt-output-box reading-card" id="promptOutputBox" style="display:none;">
         <span class="ai-status">① 复制提示词　→　② 发给外部 AI　→　③ 阅读回复</span>
         <p class="prompt-followup-tip">继续追问可留在同一 AI 对话中；换平台时再用下方辅助工具。</p>
         <textarea id="promptOutputText" class="prompt-output-text" readonly></textarea>
@@ -505,138 +562,12 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
         </div>
       </div>
 
-      <dialog class="ai-settings" id="aiSettings" aria-labelledby="settingsTitle">
-        <header class="settings-header">
-          <div>
-            <h2 id="settingsTitle">解读设置</h2>
-            <p class="settings-active-provider" role="status">当前接口 <strong id="activeProviderName"></strong><span id="activeProviderState"></span></p>
-            <p id="providerDraftStatus" role="status" hidden>有未保存修改</p>
-          </div>
-          <button type="button" id="closeSettingsBtn" class="settings-close" aria-label="关闭设置">✕</button>
-        </header>
-        <div class="settings-content">
-        <p id="structuredSettingsNote" class="note" hidden>结构化模式支持回复篇幅与自定义语气；字数为生成目标，不保证精确达标，也不会为了凑数补造内容。</p>
-
-        <div class="settings-group">
-          <label for="aiProviderSelect">AI 接口</label>
-          <select id="aiProviderSelect">
-            <option value="deepseek">DeepSeek 官方（默认）</option>
-            <option value="siliconflow">硅基流动 SiliconFlow</option>
-            <option value="openrouter">OpenRouter</option>
-            <option value="custom">自定义 OpenAI 兼容</option>
-          </select>
-          <div id="compatibleProviderFields" hidden>
-            <div class="settings-field"><label for="providerBaseUrl">Base URL</label><input type="url" id="providerBaseUrl" autocomplete="off" spellcheck="false" placeholder="https://example.com/v1"></div>
-            <p class="ai-key-hint">若接口不是标准 /v1 路径，可直接填写完整 /chat/completions 地址。浏览器直接请求所填地址，需要目标接口支持跨域（CORS）调用。</p>
-            <div class="settings-field"><label for="providerModel">模型 ID</label><input type="text" id="providerModel" autocomplete="off" spellcheck="false"></div>
-            <div class="settings-field"><label for="providerKey">API Key（仅保存在本机浏览器）</label><input type="password" id="providerKey" autocomplete="off" spellcheck="false"></div>
-            <p class="ai-key-hint">当前为自定义接口，费用以服务商账单为准。</p>
-          </div>
-          <div class="ai-row">
-            <button class="ai-btn" id="saveProviderBtn" type="button">保存接口</button>
-            <button class="ai-btn ghost" id="testProviderBtn" type="button">测试连接</button>
-          </div>
-          <p id="providerFeedback" class="ai-key-hint" role="status"></p>
-        </div>
-
-        <div class="settings-group" id="deepseekKeyFields">
-          <div class="settings-group-title">DeepSeek API Key</div>
-          <div class="ai-settings-row">
-            <div>
-              <label for="apiKeyInput">Key（保存在本机，仅随请求发送给 DeepSeek）<span class="key-status" id="apiKeyStatus"></span></label>
-              <input type="text" id="apiKeyInput" class="key-input" placeholder="sk-xxxxxxxxxxxxxxxx" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="text">
-              <div class="ai-key-hint">· <a class="ai-key-link" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">没有Key？去DeepSeek领取 →</a></div>
-            </div>
-            <button class="ai-btn" id="saveKeyBtn">保存 Key</button>
-            <button class="ai-btn ghost quiet danger" id="clearKeyBtn">清除 Key</button>
-          </div>
-        </div>
-
-        <div class="settings-group">
-          <div class="settings-group-title">回复风格</div>
-          <div class="settings-field">
-            <label for="styleSelect">回复风格（字数与展开程度）</label>
-            <select id="styleSelect">
-              <option value="brief">精简（300-400字）</option>
-              <option value="deep">深究（700-800字·展开分析）</option>
-              <option value="custom">自定义</option>
-            </select>
-          </div>
-          <div class="settings-field" id="customStyleWrap" style="display:none;">
-            <label for="customStyleInput">自定义回复风格说明</label>
-            <textarea id="customStyleInput" placeholder="比如：语气冷静克制，只给结论不铺垫，控制在150字以内"></textarea>
-          </div>
-        </div>
-
-        <details class="advanced-settings" id="advancedSettings"><summary>高级设置 <span>模型、普通解读人设与费用估算</span></summary>
-        <div class="settings-group"><div class="settings-group-title">普通解读人设</div>          <div class="settings-field">
-            <label for="roleSelect">卜者人设（说话方式与性格）</label>
-            <select id="roleSelect">
-              <option value="classic">沉稳直断（默认）</option>
-              <option value="sharp">犀利简练</option>
-              <option value="warm">温和体贴</option>
-              <option value="plain">大白话唠嗑</option>
-              <option value="bluff">说书先生排场</option>
-              <option value="cryptic">半文言黑话</option>
-              <option value="custom">自定义</option>
-            </select>
-            <div class="ai-key-hint" id="roleHint"></div>
-          </div>
-          <div class="settings-field" id="customRoleWrap" style="display:none;">
-            <label for="customRoleInput">自定义人设说明</label>
-            <textarea id="customRoleInput" placeholder="比如：像个话不多的老先生，只在关键处开口，语气沉稳"></textarea>
-          </div>
-</div>
-        <div class="settings-group">
-          <div class="settings-group-title">模型</div>
-          <div class="settings-field">
-            <label for="modelSelect">用哪个 DeepSeek 模型解卦</label>
-            <select id="modelSelect">
-              <option value="deepseek-flash">V4.1-Flash（默认·便宜·快速）</option>
-              <option value="deepseek-v4-pro">V4-Pro</option>
-            </select>
-            <div class="ai-key-hint">不同模型的速度与费用不同，实际结果及账单以服务商为准。</div>
-          </div>
-        </div>
-
-        <div class="settings-group">
-          <div class="settings-group-title">推理档位</div>
-          <div class="settings-field">
-            <label for="effortSelect">AI 想多深、花多少 token</label>
-            <select id="effortSelect">
-              <option value="high">High（够用·更省）</option>
-              <option value="max">Max（更深·更贵）</option>
-            </select>
-            <div class="ai-key-hint">风格管字数长短，档位管想多深、花多少钱。</div>
-          </div>
-        </div>
-
-        <div class="settings-group collapsible" id="priceOverrideGroup">
-          <div class="settings-group-title">费用估算单价（可选）<span class="collapse-hint"></span></div>
-          <div class="settings-group-body">
-            <div class="price-override-grid">
-              <div><label for="priceHit">缓存命中</label><input type="number" id="priceHit" step="0.001" min="0" placeholder="0.05"></div>
-              <div><label for="priceMiss">缓存未命中</label><input type="number" id="priceMiss" step="0.01" min="0" placeholder="1.5"></div>
-              <div><label for="priceOutput">输出</label><input type="number" id="priceOutput" step="0.01" min="0" placeholder="4.5"></div>
-            </div>
-            <div class="ai-key-hint">跟着上面选的模型走，不确定就留空用默认值；这里填的是闲时单价，高峰单价会自动按2倍算，不用单独填。</div>
-            <div class="ai-row">
-              <button class="ai-btn ghost" id="savePriceOverrideBtn">保存单价</button>
-              <button class="ai-btn ghost" id="resetPriceOverrideBtn">恢复默认</button>
-            </div>
-          </div>
-        </div>
-
-        </details>
-      </div>
-        <p id="settingsFeedback" class="settings-feedback" role="status" aria-live="polite"></p>
-      </dialog>
 
       <div class="ai-result" id="aiResult" aria-live="polite"></div>
-      <section id="readingPanel" class="reading-panel" hidden aria-label="结构化解读">
+      <section id="readingPanel" class="reading-panel reading-card" hidden aria-label="结构化解读">
         <p id="readingStatus" role="status"></p>
         <div id="readingTurns"></div>
-        <div id="readingExportArea" hidden>
+        <div id="readingExportArea" class="reading-card export-card" hidden>
           <label for="readingPrompt">复制提示词给外部 AI</label>
           <textarea id="readingPrompt" readonly rows="6"></textarea>
           <div class="ai-row"><button id="readingCopyPrompt" class="ai-btn ghost">复制结构化提示词</button><button id="readingCancelExport" class="ai-btn ghost">取消本轮导出</button></div>
@@ -646,9 +577,10 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
           <button id="readingImport" class="ai-btn">核对并显示解读</button>
         </div>
         <div class="ai-row reading-result-actions"><button id="readingCopyAll" class="ai-btn ghost">复制本次对话</button><button id="readingClear" class="ai-btn ghost">清空本次解读</button></div>
-        <div id="readingFollowArea" hidden>
-          <label for="readingFollow">继续追问同一件事</label>
-          <textarea id="readingFollow" maxlength="500" rows="3"></textarea>
+        <details id="readingRegistration" class="reading-registration" hidden><summary>本地判断登记</summary><button class="ai-btn ghost" id="openReadingRegistrationBtn" type="button" aria-haspopup="dialog">到卦簿登记这一卦</button></details>
+        <div id="readingFollowArea" class="followup-bar" hidden>
+          <label for="readingFollow" class="visually-hidden">继续追问同一件事</label>
+          <textarea id="readingFollow" class="followup-input" maxlength="500" rows="1" placeholder="针对这一卦继续追问…"></textarea>
           <div class="ai-row"><button id="readingFollowApi" class="ai-btn">API 追问</button><button id="readingFollowExport" class="ai-btn ghost">输出追问提示词</button></div>
         </div>
         <p id="readingStorageNote" class="reading-note">已保存在本机历史。刷新或离开超过 30 分钟后清空当前卦盘与内容。</p>
@@ -682,16 +614,152 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
   </a>
 </footer>
 
-<dialog id="journalDialog" class="journal-dialog" aria-labelledby="journalTitle"><header class="journal-header"><div><h2 id="journalTitle">我的卦簿</h2></div><button type="button" id="closeJournalBtn" class="settings-close" aria-label="关闭卦簿">✕</button></header><p class="journal-feedback" id="journalFeedback" role="status" aria-live="polite"></p><div class="journal-body">      <div class="history-panel" id="historyPanel">
+<dialog class="ai-settings drawer-panel" id="aiSettings" aria-labelledby="settingsTitle">
+  <div class="sheet-grip drawer-grabber" aria-hidden="true"></div>
+  <header class="settings-header drawer-header">
+    <div>
+      <h2 id="settingsTitle">解读设置</h2>
+    </div>
+    <button type="button" id="closeSettingsBtn" class="settings-close" aria-label="关闭设置">✕</button>
+  </header>
+  <div class="settings-content drawer-body">
+  <div class="provider-banner">
+    <p class="settings-active-provider" role="status">当前生效：<strong id="activeProviderName"></strong><span id="activeProviderState"></span></p>
+    <p id="providerDraftStatus" role="status" hidden>有未保存修改</p>
+  </div>
+  <p id="structuredSettingsNote" class="note" hidden>结构化模式支持回复篇幅与自定义语气；字数为生成目标，不保证精确达标，也不会为了凑数补造内容。</p>
+
+  <div class="settings-group">
+    <p class="setting-label">服务商</p>
+    <select id="aiProviderSelect" class="segment-source" data-segment-source tabindex="-1" aria-hidden="true" aria-label="服务商">
+      <option value="deepseek">DeepSeek 官方（默认）</option>
+      <option value="siliconflow">硅基流动 SiliconFlow</option>
+      <option value="openrouter">OpenRouter</option>
+      <option value="custom">自定义 OpenAI 兼容</option>
+    </select>
+    <div class="seg-track" id="providerTabs" role="group" aria-label="服务商" data-segment-for="aiProviderSelect" tabindex="-1"><span class="seg-thumb" aria-hidden="true"></span><button type="button" data-value="deepseek" aria-pressed="false">DeepSeek</button><button type="button" data-value="siliconflow" aria-pressed="false">硅基流动</button><button type="button" data-value="openrouter" aria-pressed="false">OpenRouter</button><button type="button" data-value="custom" aria-pressed="false">自定义</button></div>
+    <details id="compatibleProviderFold" class="field-accordion">
+      <summary hidden>兼容接口配置</summary>
+      <div id="compatibleProviderFields">
+      <div class="settings-field"><label for="providerBaseUrl">Base URL</label><input type="url" class="setting-input" id="providerBaseUrl" autocomplete="off" spellcheck="false" placeholder="https://example.com/v1"></div>
+      <p class="ai-key-hint">若接口不是标准 /v1 路径，可直接填写完整 /chat/completions 地址。浏览器直接请求所填地址，需要目标接口支持跨域（CORS）调用。</p>
+      <div class="settings-field"><label for="providerModel">模型 ID</label><input type="text" class="setting-input" id="providerModel" autocomplete="off" spellcheck="false"></div>
+      <div class="settings-field"><label for="providerKey">API Key（仅保存在本机浏览器）</label><input type="password" class="setting-input" id="providerKey" autocomplete="off" spellcheck="false"></div>
+      <p class="ai-key-hint">当前为自定义接口，费用以服务商账单为准。</p>
+      </div>
+    </details>
+  </div>
+
+  <div class="settings-group" id="deepseekKeyFields">
+    <div class="settings-group-title">DeepSeek API Key</div>
+    <div class="ai-settings-row">
+      <div>
+        <label for="apiKeyInput">Key（保存在本机，仅随请求发送给 DeepSeek）<span class="key-status" id="apiKeyStatus"></span></label>
+        <input type="text" id="apiKeyInput" class="key-input" placeholder="sk-xxxxxxxxxxxxxxxx" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="text">
+        <div class="ai-key-hint">· <a class="ai-key-link" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">没有Key？去DeepSeek领取 →</a></div>
+      </div>
+      <button class="ai-btn pill-action-btn" id="saveKeyBtn">保存 Key</button>
+      <button class="ai-btn ghost quiet danger" id="clearKeyBtn">清除 Key</button>
+    </div>
+  </div>
+
+  <div class="settings-group model-settings">
+    <div class="settings-group-title">模型</div>
+    <div class="settings-field">
+      <select id="modelSelect" class="segment-source" data-segment-source tabindex="-1" aria-hidden="true" aria-label="DeepSeek 模型">
+        <option value="deepseek-flash">V4.1-Flash（默认·便宜·快速）</option>
+        <option value="deepseek-v4-pro">V4-Pro</option>
+      </select>
+      <div class="seg-track" id="modelTabs" role="group" aria-label="DeepSeek 模型" data-segment-for="modelSelect" tabindex="-1"><span class="seg-thumb" aria-hidden="true"></span><button type="button" data-value="deepseek-flash" aria-pressed="false">V4.1 Flash</button><button type="button" data-value="deepseek-v4-pro" aria-pressed="false">V4 Pro</button></div>
+      <div class="ai-key-hint">不同模型的速度与费用不同，实际结果及账单以服务商为准。</div>
+    </div>
+  </div>
+
+  <div class="ai-row provider-actions">
+    <button class="ai-btn pill-action-btn" id="testProviderBtn" type="button">测试连接</button>
+    <button class="ai-btn compact-cta" id="saveProviderBtn" type="button">保存接口</button>
+  </div>
+  <p id="providerFeedback" class="ai-key-hint" role="status"></p>
+
+  <div class="settings-group">
+    <div class="settings-group-title">回复风格</div>
+    <div class="settings-field">
+      <label for="styleSelect">回复风格（字数与展开程度）</label>
+      <select id="styleSelect">
+        <option value="brief">精简（300-400字）</option>
+        <option value="deep">深究（700-800字·展开分析）</option>
+        <option value="custom">自定义</option>
+      </select>
+    </div>
+    <div class="settings-field" id="customStyleWrap" style="display:none;">
+      <label for="customStyleInput">自定义回复风格说明</label>
+      <textarea id="customStyleInput" placeholder="比如：语气冷静克制，只给结论不铺垫，控制在150字以内"></textarea>
+    </div>
+  </div>
+
+  <details class="advanced-settings" id="advancedSettings"><summary>高级设置 <span>普通解读人设、推理档位与费用估算</span></summary>
+  <div class="settings-group"><div class="settings-group-title">普通解读人设</div>          <div class="settings-field">
+      <label for="roleSelect">卜者人设（说话方式与性格）</label>
+      <select id="roleSelect">
+        <option value="classic">沉稳直断（默认）</option>
+        <option value="sharp">犀利简练</option>
+        <option value="warm">温和体贴</option>
+        <option value="plain">大白话唠嗑</option>
+        <option value="bluff">说书先生排场</option>
+        <option value="cryptic">半文言黑话</option>
+        <option value="custom">自定义</option>
+      </select>
+      <div class="ai-key-hint" id="roleHint"></div>
+    </div>
+    <div class="settings-field" id="customRoleWrap" style="display:none;">
+      <label for="customRoleInput">自定义人设说明</label>
+      <textarea id="customRoleInput" placeholder="比如：像个话不多的老先生，只在关键处开口，语气沉稳"></textarea>
+    </div>
+  </div>
+
+  <div class="settings-group">
+    <div class="settings-group-title">推理档位</div>
+    <div class="settings-field">
+      <label for="effortSelect">AI 想多深、花多少 token</label>
+      <select id="effortSelect">
+        <option value="high">High（够用·更省）</option>
+        <option value="max">Max（更深·更贵）</option>
+      </select>
+      <div class="ai-key-hint">风格管字数长短，档位管想多深、花多少钱。</div>
+    </div>
+  </div>
+
+  <div class="settings-group collapsible" id="priceOverrideGroup">
+    <div class="settings-group-title">费用估算单价（可选）<span class="collapse-hint"></span></div>
+    <div class="settings-group-body">
+      <div class="price-override-grid">
+        <div><label for="priceHit">缓存命中</label><input type="number" id="priceHit" step="0.001" min="0" placeholder="0.05"></div>
+        <div><label for="priceMiss">缓存未命中</label><input type="number" id="priceMiss" step="0.01" min="0" placeholder="1.5"></div>
+        <div><label for="priceOutput">输出</label><input type="number" id="priceOutput" step="0.01" min="0" placeholder="4.5"></div>
+      </div>
+      <div class="ai-key-hint">跟着上面选的模型走，不确定就留空用默认值；这里填的是闲时单价，高峰单价会自动按2倍算，不用单独填。</div>
+      <div class="ai-row">
+        <button class="ai-btn ghost" id="savePriceOverrideBtn">保存单价</button>
+        <button class="ai-btn ghost" id="resetPriceOverrideBtn">恢复默认</button>
+      </div>
+    </div>
+  </div>
+
+  </details>
+</div>
+  <p id="settingsFeedback" class="settings-feedback" role="status" aria-live="polite"></p>
+</dialog>
+
+<dialog id="journalDialog" class="journal-dialog drawer-panel" aria-labelledby="journalTitle"><div class="sheet-grip drawer-grabber" aria-hidden="true"></div><header class="journal-header drawer-header"><div><h2 id="journalTitle">我的卦簿</h2></div><button type="button" id="closeJournalBtn" class="settings-close" aria-label="关闭卦簿">✕</button></header><p class="journal-feedback" id="journalFeedback" role="status" aria-live="polite"></p><div class="journal-body drawer-body">      <div class="history-panel" id="historyPanel">
         <div class="history-heading"><h3>问卦记录</h3><span>保存在当前浏览器</span></div>
-        <label class="history-search-label" for="aiHistorySearch">查找问过的事</label>
+        <label class="visually-hidden" for="aiHistorySearch">查找问过的事</label>
         <div class="history-search">
-          <input type="search" id="aiHistorySearch" placeholder="输入问题关键词" autocomplete="off">
+          <input type="search" class="search-input-well" id="aiHistorySearch" placeholder="输入问题关键词" autocomplete="off">
           <output id="aiHistorySearchCount" aria-live="polite"></output>
         </div>
         <div class="history-toolbar">
-          <span class="ai-status">共 <span id="historyCount">0</span> 条</span>
-          <button class="ai-btn ghost" id="exportFeedbackBtn">导出登记与反馈</button>
+          <span class="ai-status">共 <span id="historyCount">0</span> 条 · 仅存当前浏览器</span>
+          <button class="ai-btn pill-action-btn" id="exportFeedbackBtn">导出登记与反馈</button>
         </div>
         <details class="history-stats"><summary>累计用量</summary><div class="ai-stats" id="aiStats"></div></details>
         <div class="history-empty" id="historyEmpty">
