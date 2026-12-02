@@ -178,17 +178,16 @@ async function verify(engine) {
     assert(await dark.page.locator('#settingsFeedback').evaluate(toast => getComputedStyle(toast).position === 'absolute'));
 
     await narrowPage.locator('#registrationLibrary > summary').click();
-    await narrowPage.locator('#registrationLibrary > .accordion-expand.is-settled').waitFor({state: 'attached'});
-    await narrowPage.evaluate(() => document.fonts.ready);
-    const measureContent = () => narrowPage.locator('#historyPanel').evaluate(panel => panel.offsetHeight);
-    const initialHeight = await measureContent();
     await narrowPage.locator('#exportFeedbackBtn').click();
     await expectText(narrowPage, '#journalFeedback', '还没有保存的结果反馈或判断登记');
-    assert(await narrowPage.locator('#journalFeedback').evaluate(toast =>
-      getComputedStyle(toast).position === 'absolute' &&
-      toast.getBoundingClientRect().bottom <= toast.closest('dialog').getBoundingClientRect().bottom));
-    await narrowPage.evaluate(() => document.fonts.ready);
-    assert.equal(await measureContent(), initialHeight);
+    assert(await narrowPage.locator('#journalFeedback').evaluate(toast => {
+      const drawer = toast.closest('dialog');
+      const bounds = drawer.getBoundingClientRect();
+      const message = toast.getBoundingClientRect();
+      return toast.parentElement === drawer && getComputedStyle(toast).position === 'absolute' &&
+        message.top >= bounds.top && message.bottom <= bounds.bottom &&
+        message.left >= bounds.left && message.right <= bounds.right;
+    }), 'export feedback overlays the drawer outside the scrollable content and fits within its bounds');
     await narrowPage.locator('#registrationLibrary > summary').click();
     await narrowPage.locator('#journalBackup > summary').click();
     let emptyDownloads = 0;
