@@ -178,13 +178,16 @@ async function verify(engine) {
     assert(await dark.page.locator('#settingsFeedback').evaluate(toast => getComputedStyle(toast).position === 'absolute'));
 
     await narrowPage.locator('#registrationLibrary > summary').click();
-    const measureContent = () => narrowPage.locator('.journal-body').evaluate(scroller => scroller.scrollHeight);
+    await narrowPage.locator('#registrationLibrary > .accordion-expand.is-settled').waitFor({state: 'attached'});
+    await narrowPage.evaluate(() => document.fonts.ready);
+    const measureContent = () => narrowPage.locator('#historyPanel').evaluate(panel => panel.offsetHeight);
     const initialHeight = await measureContent();
     await narrowPage.locator('#exportFeedbackBtn').click();
     await expectText(narrowPage, '#journalFeedback', '还没有保存的结果反馈或判断登记');
     assert(await narrowPage.locator('#journalFeedback').evaluate(toast =>
       getComputedStyle(toast).position === 'absolute' &&
       toast.getBoundingClientRect().bottom <= toast.closest('dialog').getBoundingClientRect().bottom));
+    await narrowPage.evaluate(() => document.fonts.ready);
     assert.equal(await measureContent(), initialHeight);
     await narrowPage.locator('#registrationLibrary > summary').click();
     await narrowPage.locator('#journalBackup > summary').click();
