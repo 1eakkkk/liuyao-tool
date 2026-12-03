@@ -47,7 +47,6 @@ async function capture(page, name, { keepScroll = false, region } = {}) {
 }
 
 async function importSampleReading(page) {
-  await page.locator('#readModeTabs [data-value=structured]').click();
   await page.locator('#promptBtn').click();
   const prompt = await page.locator('#readingPrompt').inputValue();
   const request = JSON.parse(prompt.split('【卦盘、问题与历史数据】\n')[1].split('\n\n请返回完整')[0]);
@@ -65,8 +64,7 @@ async function importSampleReading(page) {
   await page.locator('#readingPaste').fill(JSON.stringify(sample));
   await page.locator('#readingComplete').check();
   await page.locator('#readingImport').click();
-  await page.locator('.reading-analysis > summary').click();
-  const reference = page.locator('.reading-line-chip[data-line="6"]');
+  const reference = page.locator('.reading-reason .reading-line-chip[data-line="6"]').first();
   await reference.click();
   assert.equal(await reference.getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('.workbench-plate tbody > tr.is-linked-highlight').count(), 1);
@@ -127,7 +125,6 @@ try {
   await capture(mobile, 'cast-sharing', { region: '#castSummary' });
   await mobile.locator('#tabbtn-ai').click();
   await mobile.locator('#questionInput').fill(question);
-  await mobile.locator('#readModeTabs [data-value=structured]').click();
   await capture(mobile, 'mobile-dark');
   await mobile.locator('#openSettingsBtn').click();
   await mobile.locator('#providerTabs').waitFor();

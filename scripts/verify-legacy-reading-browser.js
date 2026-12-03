@@ -74,7 +74,7 @@ try {
     const factorPreview = page.locator('#readingTurns .reading-analysis').first();
     assert(await factorPreview.isVisible());
     assert.equal(await page.locator('#readingTurns .reading-analysis').count(),1);
-    assert((await factorPreview.locator('section > p').first().textContent()).includes(answer(input).factors[0].interpretation));
+    assert((await page.locator('#readingTurns .reading-reason > p').first().textContent()).includes(answer(input).factors[0].interpretation));
     assert.equal(await page.locator('#readingTurns .reading-conclusion').first().textContent(),answer(input).answer);
     assert.equal(await factorPreview.evaluate(n=>n.open),false);
     await factorPreview.locator('summary').focus(); await page.keyboard.press('Enter');
@@ -82,7 +82,7 @@ try {
     await page.keyboard.press('Space');
     assert.equal(await factorPreview.evaluate(n=>n.open),false);
     await page.locator('#readingTurns article').first().screenshot({path:`test-results/reading/overview-${engine}-${width}.png`});
-    const ruleSection=page.locator('#readingTurns article').first().locator('section').nth(1);
+    const ruleSection=factorPreview.locator('section').filter({has: page.locator('.reading-evidence-rules')}).first();
     assert(await ruleSection.locator('.reading-evidence-sources li').count()>0);
     assert.equal(await ruleSection.locator('.reading-evidence-rules li').count(),1);
     assert.equal(await ruleSection.locator('details').count(),0);
@@ -207,7 +207,7 @@ try {
     assert.equal(initial.conversation.history.length, 0);
     await page.reload(); await page.locator('[data-tab="ai"]').click();
     assert.equal(await page.locator('#questionInput').inputValue(),'');
-    assert.equal(await page.locator('#readingMode').inputValue(),'');
+    assert.equal(await page.locator('#readingMode').inputValue(),'structured');
     assert(await page.locator('#readingPanel').isHidden());
     assert.equal(await page.locator('#readingTurns article').count(), 0);
     assert.equal(await page.locator('#plateWrap table').count(),0);
@@ -224,7 +224,7 @@ try {
     assert.equal(await page.locator('.history-item').count(),1);
     await page.reload(); await page.locator('[data-tab="ai"]').click();
     assert.equal(await page.locator('#questionInput').inputValue(),'');
-    assert.equal(await page.locator('#readingMode').inputValue(),'');
+    assert.equal(await page.locator('#readingMode').inputValue(),'structured');
     assert(await page.locator('#readingPanel').isHidden());
     await page.locator('#openJournalBtn').click();
     assert.equal(await page.locator('.history-item').count(),1,'Deleted active reading must not reappear on restore');

@@ -3,7 +3,8 @@ import { castStore } from '../app/cast-store.js';
 import { renderPlate } from './casting-view.js';
 import { coinLog } from './dom.js';
 import { logCastEvent } from '../storage/cast-log.js';
-import { createCoinWorld, advanceCoinWorld } from '../core/physics.js';
+import { createCoinWorld } from '../core/physics.js';
+import { advanceCastCoinWorld } from '../core/physical-settlement.js';
 
 
 function commitPhysicsCast(lines, { clearQuestionOnCommit = false } = {}){
@@ -36,7 +37,7 @@ async function solveBackgroundCast(input, onProgress, signal){
       while(!result){
         signal?.throwIfAborted();
         const deadline = performance.now() + 8;
-        do { result=advanceCoinWorld(sim); } while (!result && performance.now() < deadline);
+        do { result=advanceCastCoinWorld(sim); } while (!result && performance.now() < deadline);
         await new Promise(resolve=>setTimeout(resolve,0));
       }
       line=result.line||null;
@@ -250,7 +251,7 @@ function performCast(options = {}, startEvent = null){
         accumulator+=previousTime?Math.min(.05,(time-previousTime)/1000):1/60;previousTime=time;
         const frameDeadline=performance.now()+8;
         while(accumulator>=1/120&&running&&performance.now()<frameDeadline){
-          const result=advanceCoinWorld(sim);accumulator-=1/120;
+          const result=advanceCastCoinWorld(sim);accumulator-=1/120;
           if(result?.line){
             lines.push(result.line);retries=0;running=false;record(result.line);dialog.classList.remove('is-rolling');draw();
             if(lines.length===6){

@@ -13,7 +13,7 @@ async function contrast(page,theme) {
     const luminance = color => color.match(/\d+/g).slice(0,3).map(Number)
       .map(value=>value/255).map(value=>value<=.04045?value/12.92:((value+.055)/1.055)**2.4)
       .reduce((sum,value,index)=>sum+value*[.2126,.7152,.0722][index],0);
-    return [['#questionCharCounter',null],['#questionInput','::placeholder'],['#readingModeHint',null]].map(([selector,pseudo])=>{
+    return [['#questionCharCounter',null],['#questionInput','::placeholder']].map(([selector,pseudo])=>{
       const text=document.querySelector(selector);
       let surface=text;
       while (getComputedStyle(surface).backgroundColor==='rgba(0, 0, 0, 0)') surface=surface.parentElement;
@@ -26,7 +26,6 @@ async function contrast(page,theme) {
 
 async function importReading(page) {
   await page.locator('#questionInput').fill('这项计划如何开始？');
-  await page.locator('#readModeTabs [data-value=structured]').click();
   await page.locator('#promptBtn').click();
   const input=JSON.parse((await page.locator('#readingPrompt').inputValue()).split('【卦盘、问题与历史数据】\n')[1].split('\n\n请返回完整')[0]);
   const reply={schema_version:'structured-selection-2',context_id:input.context_id,answer:'象意上更适合继续小步推进。',direction:'favorable',main_choice:{basis_id:'l1',reason:'选取有关的位置。'},factors:[{basis_ids:['l1'],assessment:'support',interpretation:'条件支持推进。'}],background_usage:[],timing_candidates:[],uncertainties:['实际结果取决于后续行动。']};
@@ -71,16 +70,13 @@ async function mobile(page,width) {
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowRight');
   assert.equal(await page.locator('.reading-composer').evaluate(node=>getComputedStyle(node).animationName),'none');
-  assert(await page.locator('#readingModeHint').isVisible());
+  assert(await page.locator('#readModeTabs').isHidden());
   await page.emulateMedia({reducedMotion:'reduce'});
   for (const theme of ['light','dark']) {
     const values=await contrast(page,theme);
     assert(values.every(value=>value>=4.5),JSON.stringify(values));
     console.log(width,theme,values.map(v=>v.toFixed(2)));
   }
-  await page.locator('#interpretBtn').click();
-  assert.equal(await page.locator('#readingInputStatus').textContent(),'请先选择解读方式。');
-  await page.locator('#readModeTabs [data-value=legacy]').click();
   await page.locator('#interpretBtn').click();
   assert.equal(await page.locator('#readingQuestionStatus').textContent(),'请先填写想问的问题。');
   assert.equal(await page.locator('#questionInput').getAttribute('aria-invalid'),'true');
@@ -97,7 +93,7 @@ async function verify429(page) {
   await page.goto(shared);
   await page.locator('#tabbtn-ai').click();
   await page.locator('#questionInput').fill('这次计划怎么推进？');
-  await page.locator('#readModeTabs [data-value=legacy]').click();
+  await page.locator('#readingMode').selectOption('legacy');
   await page.locator('#interpretBtn').click();
   await page.locator('#aiResult .convo-feedback').waitFor();
   assert.equal(await page.locator('#aiResult .convo-live').count(),0);

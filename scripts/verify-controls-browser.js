@@ -60,11 +60,11 @@ try {
       for(let i=1;i<6;i++) await page.locator(`#manualLine${i}`).selectOption('8');
       await page.locator('#manualCastBtn').tap();
       assert.equal(await page.locator('#manualCastBtn .cast-quota-badge').textContent(),'余 2/3');
-      await page.locator('#factCheckPanel > details > summary').tap();
-      await page.locator('#factCheckTopic-trigger').tap();
-      assert.equal(await page.locator('.select-menu [role=option]:focus').count(),1,'Nested labels must not steal menu focus');
-      await page.keyboard.press('End'); await page.keyboard.press('Enter');
-      assert((await page.locator('#factCheckResult').textContent()).length>10);
+      const castDetails = page.locator('#castSummary .plate-calendar > summary');
+      await castDetails.tap();
+      assert(await page.locator('.plate-calendar-content').isVisible());
+      await castDetails.press('Enter');
+      assert.equal(await page.locator('#castSummary .plate-calendar').getAttribute('open'),null);
       await selectAppPanel(page,'basics');
       assert.equal(await page.locator('#basics .block-collapse').count(),5);
       assert(await page.locator('#basics').isVisible());

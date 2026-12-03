@@ -55,16 +55,16 @@ function referencedLine(target) {
 // their ordinary tabs, including drafts, disclosures and attached listeners.
 export function syncWorkbench(tab = document.querySelector('.panel.active')?.id) {
   if (!view) return false;
-  const { host, rail, caster, ai, box, controls, result, plate, reading, facts, actions, summary } = view;
+  const { host, rail, caster, ai, box, controls, result, plate, reading, actions, summary } = view;
   const ready = !!plate.querySelector('table');
   const desktop = !!wide?.matches && ready && (tab === 'caster' || tab === 'ai');
   const active = document.activeElement;
-  const inContent = result.contains(active) || reading.contains(active) || facts.contains(active);
+  const inContent = result.contains(active) || reading.contains(active);
   if (desktop) {
     const destination = tab === 'caster' ? box : ai;
     if (host.parentElement !== destination || host.hidden) destination.prepend(host);
     if (result.parentElement !== rail) {
-      rail.append(result, facts);
+      rail.append(result);
       host.append(reading);
       plate.after(actions);
     }
@@ -74,7 +74,6 @@ export function syncWorkbench(tab = document.querySelector('.panel.active')?.id)
     host.hidden = true;
     if (reading.parentElement !== ai) ai.append(reading);
     if (actions.parentElement !== summary) summary.append(actions);
-    if (facts.parentElement !== box) host.before(facts);
     if (ready && result.nextElementSibling !== controls) controls.before(result);
     if (!ready && controls.nextElementSibling !== result) controls.after(result);
   }
@@ -117,7 +116,7 @@ export function initializeWorkbench() {
     host, plate, controls, box: controls.parentElement, rail: host.querySelector('.workbench-plate'),
     caster: document.getElementById('caster'), ai: document.getElementById('ai'),
     result: plate.closest('.cast-result'), summary: document.getElementById('castSummary'),
-    facts: document.getElementById('factCheckPanel'), actions: document.getElementById('castNext'),
+    actions: document.getElementById('castNext'),
     reading: document.getElementById('readingWorkspace'),
   };
   function presentCast() {

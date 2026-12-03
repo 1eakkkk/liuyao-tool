@@ -39,13 +39,13 @@ try{for(const [index,width]of [1280,390,320].entries()){
  await page.locator('#readingPaste').fill(JSON.stringify(reply(i)));await page.locator('#readingComplete').check();await page.locator('#readingImport').click();await page.locator('#readingTurns h2').waitFor();assert((await page.locator('#readingTurns').textContent()).includes('偏有利'));assert((await page.locator('#readingStatus').textContent()).includes('通过'));
  assert.equal(await page.locator('.reading-conclusion').textContent(),reply(i).answer);
  assert.equal(await page.locator('.reading-analysis').evaluate(n=>n.open),false);
- assert.equal(await page.locator('.reading-factor-overview').count(),0);
+ assert.equal(await page.locator('.reading-reason').count(),3);
  assert(await page.locator('#readingTurns .reading-note').first().isHidden());
  if (width>=960) {
    const evidence=page.locator('.reading-analysis');
    await evidence.locator(':scope > summary').click();
    await evidence.evaluate(node=>Promise.allSettled(node.getAnimations({subtree:true}).map(animation=>animation.finished)));
-   const chip=evidence.locator('.reading-line-chip[data-line="1"]');
+   const chip=page.locator('.reading-reason .reading-line-chip[data-line="1"]').first();
    await chip.waitFor();
    await chip.focus();
    assert.equal(await page.locator('.workbench-plate tbody > tr.is-linked-highlight').count(),1);

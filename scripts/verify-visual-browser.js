@@ -198,6 +198,7 @@ async function drive(browser, engine, width, theme) {
   }
   try {
     await page.goto(target);
+    assert(await page.locator('#copyPlatePromptBtn').isHidden());
     await capture('01-cast-empty', '#caster', '#castQuestionInput');
     await click('#castModeTile');
     await capture('02-cast-modes', '#caster', '#castModeToggle');
@@ -219,7 +220,7 @@ async function drive(browser, engine, width, theme) {
     await capture('06-physical-complete', '#caster', '.physics-review > summary');
     await click('.physics-review > summary');
     await capture('07-physical-review', '#caster', '.physics-inline .physics-record');
-    await capture('07a-plate-image-entry', '#caster', '#openPlateImageBtn');
+    await capture('07a-plate-share-actions', '#caster', '.plate-copy-actions');
     await openImage();
     await show('#downloadPlateImageBtn');
     await capture('07b-plate-image-preview', '#plateImageDialog', '#plateImageIncludeQuestion');
@@ -266,7 +267,7 @@ async function drive(browser, engine, width, theme) {
     await show('#downloadPlateImageBtn');
     await closeImage();
     await page.goto(share('698786'));
-    await openDetails('#plateWrap .term-guide details, #plateWrap .plate-calendar');
+    await openDetails('#plateWrap .term-guide details, #castSummary .plate-calendar');
     await capture('09-moving-plate', '#caster', '#castSummary');
     assert.equal(await page.locator('#castDiagram .gua-diagram-col').count(), 2);
     await capture('10-plate-terms', '#caster', '#plateWrap .term-guide');
@@ -280,7 +281,7 @@ async function drive(browser, engine, width, theme) {
         [...group.querySelectorAll('details p')].every(text => text.getBoundingClientRect().width >= group.clientWidth - 24)
       ), 'expanded term descriptions use the full plate width');
     }
-    await capture('11-plate-calendar', '#caster', '#plateWrap .plate-calendar > summary');
+    await capture('11-plate-calendar', '#caster', '#castSummary .plate-calendar > summary');
     const monthClash = page.getByRole('button', { name: '第 2 爻 月破', exact: true });
     const returnControl = page.getByRole('button', { name: '第 2 爻 回头克', exact: true });
     await page.getByRole('button', { name: '第 1 爻 伏生飞', exact: true }).click();
@@ -307,10 +308,15 @@ async function drive(browser, engine, width, theme) {
 
     await click('#tabbtn-ai');
     await click('#interpretBtn');
-    await show('#readingInputStatus');
-    await capture('12-ai-missing-mode', '#ai', '#readingInputStatus');
-    await page.locator('#questionInput').fill(question);
+    await show('#readingQuestionStatus');
+    await capture('12-ai-missing-question', '#ai', '#readingQuestionStatus');
+    await click('#openSettingsBtn');
+    await click('#advancedSettings > summary');
+    await capture('12a-settings-reading-mode', '#aiSettings', '#readModeTabs');
     await click('#readModeTabs [data-value=legacy]');
+    await click('#closeSettingsBtn');
+    await hide('#aiSettings');
+    await page.locator('#questionInput').fill(question);
     await click('#interpretBtn');
     await show('#aiResult .convo-feedback');
     await capture('13-ai-rate-limit', '#ai', '#aiStatus');
@@ -318,10 +324,11 @@ async function drive(browser, engine, width, theme) {
     await click('#promptBtn');
     await show('#promptOutputText');
     await capture('13a-prompt-export', '#ai', '#promptExportTitle');
-    await click('#promptExtraToggle button');
+    await click('#pasteExternalReplyBtn');
     await show('#cleanupInputText');
     await capture('13b-prompt-tools-empty', '#ai', '#promptExtraToggle');
     await page.locator('#cleanupInputText').fill('**卦象观察**\n\n先列出现有条件，再选一项可以验证的小改动。');
+    await click('#saveExternalReplyBtn');
     await click('#cleanupRunBtn');
     await show('#copyCleanupBtn');
     await page.locator('#followUpExportInput').fill('下一步该怎么验证？');
@@ -343,7 +350,7 @@ async function drive(browser, engine, width, theme) {
     await click('#closeJournalBtn');
     await hide('#journalDialog');
 
-    await click('#readModeTabs [data-value=structured]');
+    await page.locator('#readingMode').selectOption('structured');
     await click('#promptBtn');
     await capture('14-ai-export', '#ai', '#readingExportArea label[for=readingPrompt]');
     await capture('15-ai-paste', '#ai', '#readingImport');
@@ -353,10 +360,13 @@ async function drive(browser, engine, width, theme) {
     await page.locator('#readingComplete').check();
     await click('#readingImport');
     await show('.reading-conclusion');
+    await show('.reading-reasons');
+    assert(await page.locator('.reading-analysis .reading-evidence-sources').first().isHidden());
+    await capture('16a-ai-reasons', '#ai', '.reading-reasons');
     await openDetails('.reading-body > details, #readingRegistration');
     await capture('16-ai-evidence', '#ai', '.reading-body details > summary');
     if (width >= 960) {
-      const cited = page.locator('.reading-line-chip[data-line="1"]').first();
+      const cited = page.locator('.reading-reason .reading-line-chip[data-line="1"]').first();
       await cited.press('Enter');
       assert.equal(await cited.getAttribute('aria-pressed'), 'true');
       await returnControl.click();
@@ -367,6 +377,11 @@ async function drive(browser, engine, width, theme) {
       assert.equal(await page.locator('.workbench-plate tbody > tr.is-linked-highlight td').first().textContent(), '1爻');
       await cited.press('Escape');
       assert.equal(await cited.getAttribute('aria-pressed'), 'false');
+    }
+    if (width < 960) {
+      await page.locator('.reading-reason .reading-line-chip[data-line="1"]').first().click();
+      assert.equal(await page.locator('#plateWrap .plate-card:focus .plate-card-pos').textContent(), '1爻');
+      await click('#tabbtn-ai');
     }
     await capture('17-ai-followup', '#ai', '#readingFollowArea');
     await page.locator('#readingFollow').fill('试做时应该先观察什么？');

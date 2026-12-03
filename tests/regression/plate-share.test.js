@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildCanonicalCast } from '../../src/core/normalize.js';
 import { lineFromSum } from '../../src/core/physics.js';
 import { sharedCastCalendar } from '../../src/ui/calendar-input.js';
-import { decodePlateShare, encodePlateShare, formatPlateText } from '../../src/ui/plate-share.js';
+import { decodePlateShare, encodePlateShare, formatPlateAiPrompt, formatPlateText } from '../../src/ui/plate-share.js';
 
 const time = { timestamp: Date.parse('2026-10-01T23:17:00+08:00'), offset: 480 };
 const sums = [8, 9, 7, 9, 9, 8];
@@ -29,6 +29,28 @@ describe('text plate', () => {
     const monthBreakChart = chart([8, 8, 8, 8, 8, 8]);
     expect(formatPlateText(monthBreakChart)).not.toContain('变卦：');
     expect(formatPlateText(monthBreakChart)).toContain('月破：三爻');
+  });
+});
+
+describe('one-click AI prompt', () => {
+  it('includes the question, current cast, method and linked classical references', () => {
+    const prompt = formatPlateAiPrompt(chart(), time);
+    expect(prompt).toContain('角色设定');
+    expect(prompt).toContain('提问者的问题是：private question');
+    expect(prompt).toContain('本卦：泽风大过　变卦：地山谦');
+    expect(prompt).toContain('公历：2026年10月1日 23:17 UTC+08:00');
+    expect(prompt).toContain('本盘规则标注');
+    expect(prompt).toContain('《增删卜易》· 动变生克冲合章 https://');
+    expect(prompt).not.toContain('private-id');
+  });
+
+  it('identifies a restored plate and leaves a question placeholder', () => {
+    const cast = chart();
+    cast.meta.source = 'shared';
+    cast.question.text = '';
+    const prompt = formatPlateAiPrompt(cast, time);
+    expect(prompt).toContain('按分享链接所含的原始六爻与起卦时间还原');
+    expect(prompt).toContain('提问者的问题是：（请在这里填写想问的问题）');
   });
 });
 

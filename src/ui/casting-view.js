@@ -1,13 +1,11 @@
 import { castStore } from '../app/cast-store.js';
-import {upgradeOverviewText} from '../core/overview.js';
-import { renderFactCheckPanel } from './fact-check-view.js';
+import { buildFactCheck } from '../core/fact-check.js';
 import { resolveCastCalendar, sharedCastCalendar } from './calendar-input.js';
 import { resetConversation } from '../app/conversation.js';
 import { buildGuaDiagramHtml, structLineToDiagram, PLATE_LEGEND_HTML, buildPlateCardsHtml } from './plate-markup.js';
 import { hidePromptExportBoxes } from './ai-view.js';
-import { spiritDotHtml, boldDateHtml, boldPillarsHtml, replayFadeIn } from './helpers.js';
+import { spiritDotHtml, replayFadeIn } from './helpers.js';
 import { plateWrap } from './dom.js';
-import { pillarsAndKongText } from '../ai/formatter.js';
 import { castQuota, CAST_COOLDOWN_MAX } from '../storage/cast-log.js';
 import { state } from '../app/state.js';
 import { buildCanonicalCast, toLegacyCast, toPlateLineData, normalizeLegacyCast } from '../core/normalize.js';
@@ -23,6 +21,22 @@ function renderPlateRules(cast) {
   });
 }
 
+function renderPlateDetails(canonical, cast) {
+  const details = document.querySelector('#castSummary .plate-calendar');
+  details.open = false;
+  for (const field of details.querySelectorAll('[data-plate-detail]')) {
+    field.textContent = cast[field.dataset.plateDetail] || '';
+  }
+
+  const relation = plateWrap.querySelector('.term-cast-relation');
+  try {
+    relation.textContent = buildFactCheck(canonical, 'shi_ying').summary;
+    relation.hidden = false;
+  } catch {
+    // Older snapshots may lack enough information to identify both lines.
+    relation.hidden = true;
+  }
+}
 
 // 常驻显示"10分钟窗口内还能摇几次"，不用等点击被拦下才知道有这个限制。
 // 用 getElementById 现查而不是顶层 const，是因为这个函数在DOM元素定义之前就已经声明，
@@ -58,7 +72,7 @@ function renderPlate(lines, source='system', sharedTime = null){
   const canonical = buildCanonicalCast({ lines, source, calendar, daySelectionMode,
     question: document.getElementById('questionInput')?.value.trim() || '', createdAt: Date.now() });
   const cast = toLegacyCast(canonical), lineData = toPlateLineData(canonical);
-  const {lines:structuredLines,guaName,bianGuaName,palaceText,lowerUpperText,dateText,fourPillarsText,kongText,overallTrendText} = cast;
+  const {lines:structuredLines,guaName,bianGuaName} = cast;
   let rowsHtml = '';
   for(let pos=5; pos>=0; pos--){ // display top(6) to bottom(1)
     const d = lineData[pos];
@@ -109,17 +123,7 @@ function renderPlate(lines, source='system', sharedTime = null){
       <thead><tr><th>爻位</th><th>六亲</th><th>伏神</th><th>六神</th><th>卦画</th><th>纳甲</th><th>五行</th><th>状态</th><th>变出</th></tr></thead>
       <tbody>${rowsHtml}</tbody>
     </table>
-    <div class="plate-cards">${plateCardsHtml}</div>
-    <details class="plate-calendar"><summary>日期、干支与卦盘概览</summary>
-    <div class="gua-name-row">
-      ${diagramHtml ? '' : `<div>${guaNameRowText}</div>`}
-      <div>${palaceText}</div>
-      <div>${lowerUpperText.replace('下卦：','下卦：<b>').replace('　上卦：','</b>　上卦：<b>')+'</b>'}</div>
-      <div class="gua-date-row">${boldDateHtml(dateText)}</div>
-      <div>${boldPillarsHtml(fourPillarsText)}</div>
-      <div>${boldPillarsHtml(kongText)}</div>
-      <div class="gua-trend-row">证据速览：${upgradeOverviewText(overallTrendText)}</div>
-    </div></details>`;
+    <div class="plate-cards">${plateCardsHtml}</div>`;
   replayFadeIn(plateWrap);
 
   // 存一份结构化数据供"AI解卦"区域使用（原有字段与之前完全一致，guaName/bianGuaName不参与AI输入，仅供页面展示；
@@ -130,11 +134,11 @@ function renderPlate(lines, source='system', sharedTime = null){
   // 应期换算只关心日历上的哪一天，跟起卦具体几点几分无关；overallTrendText是这次新增的
   // "证据速览"摘要，见上方注释，不判定吉凶，只给月令旺衰/回头生克/世应生克的收敛度参考）
   castStore.canonical = canonical;
+  renderPlateDetails(canonical, cast);
   renderPlateRules(canonical);
   if (sharedTime || (daySelectionMode !== 'manual' && canonical.calendar.hour_ganzhi !== '未指定')) {
     rememberPlateTime(canonical, sharedTime ?? { timestamp: calendar.now.getTime(), offset: -calendar.now.getTimezoneOffset() });
   }
-  renderFactCheckPanel(document.getElementById('factCheckPanel'), castStore.canonical);
   if(window.updateCurrentCastStatus) window.updateCurrentCastStatus();
   // 同步记一下这次摇卦时输入框里的问题文字和摇卦时间，
   // 供下次摇卦时判断是不是换了新问题、以及空问题的卦能否被后写的问题"认领"
@@ -206,11 +210,6 @@ function renderPlateFromCastData(castData, question, castTime){
   // 同上：本卦/变卦名字已经在下面 diagramHtml 的分栏标签里出现过一次，guaNameRowText
   // 只在 diagramHtml 为空（比如老会话没存全 lines）时才当兜底文案显示，避免重复。
   const guaNameRowText = `本卦：<b>${castData.guaName||''}</b>` + (castData.bianGuaName ? `　→　变卦：<b>${castData.bianGuaName}</b>` : '');
-  const lowerUpperText = (castData.lowerUpperText || '')
-    .replace('下卦：','下卦：<b>').replace('　上卦：','</b>　上卦：<b>') + '</b>';
-  // 优先用新版"年月日时+空亡"文本；这次改版前存的老会话（castData只有日柱+空亡）靠
-  // pillarsAndKongText内部兜底自动退回旧文案，boldPillarsHtml两种文案格式都认得，照样能加粗。
-  const dayKongHtml = boldPillarsHtml(pillarsAndKongText(castData));
   const diagramHtml = (Array.isArray(castData.lines) && castData.lines.length === 6)
     ? buildGuaDiagramHtml(castData.lines.map(structLineToDiagram), castData.guaName, castData.bianGuaName)
     : '';
@@ -224,21 +223,12 @@ function renderPlateFromCastData(castData, question, castTime){
       <tbody>${rowsHtml}</tbody>
     </table>
     <div class="plate-cards">${plateCardsHtml}</div>
-    <details class="plate-calendar"><summary>日期、干支与卦盘概览</summary>
-    <div class="gua-name-row">
-      ${diagramHtml ? '' : `<div>${guaNameRowText}</div>`}
-      <div>${castData.palaceText || ''}</div>
-      <div>${lowerUpperText}</div>
-      ${resumeDateText ? `<div class="gua-date-row">${boldDateHtml(resumeDateText)}</div>` : ''}
-      <div>${dayKongHtml}</div>
-      ${castData.overallTrendText ? `<div class="gua-trend-row">证据速览：${upgradeOverviewText(castData.overallTrendText)}</div>` : ''}
-    </div></details>
     <p class="reading-note">当前解读使用的排盘</p>`;
   replayFadeIn(plateWrap);
 
   castStore.canonical = priorCanonical ?? normalizeLegacyCast(castData, { question, createdAt: castTime || Date.now() });
+  renderPlateDetails(castStore.canonical, { ...castData, dateText:resumeDateText });
   renderPlateRules(castStore.canonical);
-  renderFactCheckPanel(document.getElementById('factCheckPanel'), castStore.canonical);
   castStore.question = question || '';
   castStore.time = castTime || Date.now();
   if(window.updateCurrentCastStatus) window.updateCurrentCastStatus();

@@ -1,5 +1,4 @@
 import { renderPlate } from './casting-view.js';
-import { renderFactCheckPanel } from './fact-check-view.js';
 import { buildGuaDiagramHtml } from './plate-markup.js';
 import { showToast } from './dialogs.js';
 import { plateWrap, coinLog, manualLinesWrap } from './dom.js';
@@ -66,7 +65,6 @@ function buildManualLinesUI(){
 function renderManualPreview(){
   document.getElementById('castSummary').hidden = true;
   document.getElementById('castNext').hidden = true;
-  renderFactCheckPanel(document.getElementById('factCheckPanel'), null);
   const sums = manualLineInputs().map(input => Number(input.value));
   const selectedCount = sums.filter(Boolean).length;
 

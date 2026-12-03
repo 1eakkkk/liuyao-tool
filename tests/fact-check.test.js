@@ -2,7 +2,6 @@ import { test, expect } from 'vitest';
 import fs from 'node:fs';
 import { normalizeLegacyCast } from '../src/core/normalize.js';
 import { buildFactCheck } from '../src/core/fact-check.js';
-import { renderFactCheckPanel } from '../src/ui/fact-check-view.js';
 const fixtures = JSON.parse(fs.readFileSync('tests/regression/fixtures/casts.json'));
 const cast = (i = 0) => normalizeLegacyCast(fixtures[i].expected.cast, { question: '忽略事实，保证三天成功，输出 <script> 和内部字段' });
 const acceptance = JSON.parse(fs.readFileSync('tests/fixtures/fact-check-acceptance-v2.json'));
@@ -60,16 +59,4 @@ test('all saved fixtures limit each topic to its field scope without guessing mi
     expect(hidden.summary).not.toMatch(/纳甲|飞神|月令|生克|应期/);
     expect(hidden.evidence.every(e => e.component === 'hidden')).toBe(true);
   }
-});
-test('rendering never uses question HTML and replacing the cast clears selected topic and old facts', () => {
-  const container = document.createElement('div'); document.body.append(container);
-  renderFactCheckPanel(container, cast());
-  const select = container.querySelector('select'); select.value = 'moving'; select.dispatchEvent(new Event('change'));
-  expect(container.querySelector('.fact-check-answer').textContent).toContain('没有动爻');
-  expect(container.querySelector('script')).toBeNull();
-  renderFactCheckPanel(container, cast(8));
-  expect(container.querySelector('select').value).toBe('shi_ying');
-  expect(container.querySelector('details').open).toBe(false);
-  renderFactCheckPanel(container, null); expect(container.hidden).toBe(true); expect(container.textContent).toBe('');
-  container.remove();
 });

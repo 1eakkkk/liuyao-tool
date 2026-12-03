@@ -72,14 +72,18 @@ try {
         }));
 
         await selectAppPanel(page, 'ai');
+        await page.locator('#openSettingsBtn').click();
+        await page.locator('#advancedSettings > summary').click();
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('#readModeTabs .seg-thumb')).opacity === '1');
         const thumb = await page.locator('#readModeTabs > .seg-thumb').elementHandle();
-        assert.equal(await thumb.evaluate(element => getComputedStyle(element).opacity), '0');
         await page.locator('#readModeTabs [data-value=legacy]').click();
-        await waitForMotion(page, '#readModeTabs > .seg-thumb', 'opacity');
+        await waitForMotion(page, '#readModeTabs > .seg-thumb', 'transform');
         await page.locator('#readModeTabs [data-value=structured]').click();
         await waitForMotion(page, '#readModeTabs > .seg-thumb', 'transform');
         assert(await thumb.evaluate(element => element === document.querySelector('#readModeTabs > .seg-thumb')));
 
+        await page.locator('#closeSettingsBtn').click();
+        await page.locator('#aiSettings').waitFor({state:'hidden'});
         await openAppHelp(page);
         await page.locator('.casting-help > summary').first().click();
         await waitForMotion(page, '.casting-help > .accordion-expand', 'grid-template-rows');

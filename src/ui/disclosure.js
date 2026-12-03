@@ -51,7 +51,7 @@ export function enhanceDetails(details) {
 }
 
 export function initializeDisclosures() {
-  const selector = '.cast-options > details, .casting-help, .plate-calendar, .term-guide details, #factCheckPanel details, .acc-card, .reading-body details, #readingRegistration, .drawer-panel details';
+  const selector = '.cast-options > details, .casting-help, .plate-calendar, .term-guide details, .acc-card, .reading-body details, #readingRegistration, .drawer-panel details';
   document.querySelectorAll(selector).forEach(enhanceDetails);
   new MutationObserver(records => {
     for (const record of records) {

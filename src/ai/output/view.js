@@ -112,8 +112,14 @@ export function renderOutputResult(container, result, context, { collapseFallbac
   const conclusionText = text => {
     const paragraph = node('p');
     paragraph.className = 'reading-conclusion';
-    const firstBreak = /\r?\n[^\S\r\n]*\r?\n/.exec(text);
-    const end = firstBreak?.index ?? text.length;
+    const firstParagraph = text.split(/\r?\n[^\S\r\n]*\r?\n/, 1)[0];
+    const sentences = [...firstParagraph.matchAll(/[。！？!?]+[”’」』）]*/g)].slice(0, 2);
+    const shortEnd = sentences.map(match => match.index + match[0].length).filter(end => end <= 110).at(-1);
+    const end = shortEnd ?? (firstParagraph.length <= 110 ? firstParagraph.length : 0);
+    if (!end) {
+      paragraph.textContent = text;
+      return paragraph;
+    }
     const lead = node('span', text.slice(0, end));
     lead.className = 'reading-lead';
     paragraph.append(lead, text.slice(end));
@@ -153,10 +159,14 @@ export function renderOutputResult(container, result, context, { collapseFallbac
     }
     const details = node('details');
     details.className = 'reading-analysis';
-    details.append(node('summary', `查看依据与补充说明 · ${answer.factors.length} 项`));
-    details.append(node('p', '格式与引用已核对。下列解释由 AI 生成，核对不代表判断正确；规则和其来源事实不重复计为依据。'));
-    const item = (title, text, ids) => {
-      const section = node('section'); section.append(node('h3', title), node('p', text));
+    details.append(node('summary', '查看核对详情'));
+    const reasons = node('section');
+    reasons.className = 'reading-reasons';
+    reasons.append(node('h3', '判断依据'));
+    const item = (title, text, ids, reference) => {
+      const section = node('section'); section.append(node('h3', title));
+      if (text) section.append(node('p', text));
+      if (reference) section.dataset.readingReference = reference;
       if (ids?.length) {
         const presentation = collectEvidencePresentation(context.evidence, ids);
         const facts = node('ol'); facts.className = 'reading-evidence-sources';
@@ -177,12 +187,31 @@ export function renderOutputResult(container, result, context, { collapseFallbac
       }
       details.append(section);
     };
-    for (const factor of answer.factors) item(assessment[factor.assessment], factor.interpretation, factor.evidence_ids);
-    for (const candidate of answer.yongshen_candidates) item(`用神候选：${candidate.relative}`,
-      `${candidate.targets.map(t => `第${t.line}爻${component[t.component]}`).join('、')}。${candidate.reason}`, candidate.evidence_ids);
-    for (const timing of answer.timing_candidates) item(`应期候选：${timing.candidate}`, timing.reason, timing.evidence_ids);
-    item('不确定性', answer.uncertainties.join('\n'));
-    fragment.append(details);
+    for (const [index, factor] of answer.factors.entries()) {
+      const reference = `factor-${index}`;
+      if (index < 3) {
+        const reason = node('div');
+        reason.className = 'reading-reason';
+        reason.dataset.readingReference = reference;
+        const marker = 'AI解释：';
+        const split = factor.interpretation.startsWith('程序依据：') ? factor.interpretation.indexOf('\n' + marker) + 1 : 0;
+        const text = factor.interpretation.startsWith(marker, split) ? factor.interpretation.slice(split + marker.length) : factor.interpretation;
+        reason.append(node('h4', assessment[factor.assessment]), node('p', text));
+        reasons.append(reason);
+        if (factor.evidence_ids.length) item(assessment[factor.assessment], '', factor.evidence_ids);
+      } else item(assessment[factor.assessment], factor.interpretation, factor.evidence_ids, reference);
+    }
+    for (const [index, candidate] of answer.yongshen_candidates.entries()) item(`用神候选：${candidate.relative}`,
+      `${candidate.targets.map(t => `第${t.line}爻${component[t.component]}`).join('、')}。${candidate.reason}`, candidate.evidence_ids, `candidate-${index}`);
+    for (const [index, timing] of answer.timing_candidates.entries()) item(`应期候选：${timing.candidate}`, timing.reason, timing.evidence_ids, `timing-${index}`);
+    if (answer.factors.length) fragment.append(reasons);
+    if (details.children.length > 1) fragment.append(details);
+    if (answer.uncertainties.length) {
+      const boundary = node('details');
+      boundary.className = 'reading-boundary';
+      boundary.append(node('summary', '边界说明'), node('p', answer.uncertainties.join('\n')));
+      fragment.append(boundary);
+    }
   }
   container.replaceChildren(fragment);
 }

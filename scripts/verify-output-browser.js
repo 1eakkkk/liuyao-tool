@@ -25,7 +25,7 @@ try {
     assert.equal(await analysis.getAttribute('open'), null);
     await analysis.locator('summary').click();
     assert(await analysis.isVisible());
-    assert(await page.locator('#result').innerText().then(t => t.includes('不确定性')));
+    assert(await page.locator('#result .reading-boundary').isVisible());
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: `test-results/structured-output/${width}.png`, fullPage: true });
     await page.locator('#invalid').click();

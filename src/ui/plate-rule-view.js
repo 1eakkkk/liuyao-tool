@@ -87,6 +87,23 @@ function describe(fact) {
   return `${line}的飞神为${original}，伏神为${fact.hidden}，属${definitions[code][0]}。`;
 }
 
+export function plateRulePromptNotes(cast) {
+  const { primary, changed, transition, lines } = evaluatePlateRules(cast);
+  const groups = [['本卦', primary], ['变卦', changed], ['动变', transition], ['逐爻', lines]];
+  const facts = groups.flatMap(([label, entries]) => entries.map(fact => `${label} · ${describe(fact)}`));
+  const sources = new Set(['day', 'change', ...groups.flatMap(([, entries]) => entries.map(fact => definitions[fact.code][1]))]);
+  return [
+    '【断卦方法与古籍参考】',
+    '按火珠林八宫纳甲法，以程序排盘为底稿。先结合所问确定取用，再看世应、日月旺衰、动变及飞伏；把盘面事实与推演分开。',
+    ...(facts.length ? ['本盘规则标注（程序已核对）：', ...facts] : []),
+    '可追溯章节（引用原文须核对章节，不确定时写作方法概述）：',
+    ...[...sources].map(key => {
+      const [chapter, url] = chapters[key];
+      return `《增删卜易》· ${chapter} ${url}`;
+    }),
+  ].join('\n');
+}
+
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;

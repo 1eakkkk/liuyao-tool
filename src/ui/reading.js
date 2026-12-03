@@ -39,25 +39,26 @@ function persist() {
 }
 
 function decorateReading(result, turn, castId) {
-  const analysis = result.querySelector('.reading-analysis');
-  if (!analysis || turn.result.status !== 'validated') return;
-  const summary = analysis.querySelector('summary');
+  if (turn.result.status !== 'validated') return;
   const answer = turn.result.answer;
-  const candidates = answer.yongshen_candidates;
-  const ids = new Set([...answer.factors, ...candidates, ...answer.timing_candidates].flatMap(item => item.evidence_ids ?? []));
-  const positions = new Set(candidates.flatMap(candidate => candidate.targets.map(target => target.line)));
-  for (const entry of turn.context.evidence) {
-    if (!ids.has(entry.id)) continue;
-    if (entry.kind === 'program_fact') {
-      const match = /^\/lines\/([0-5])(?:\/|$)/.exec(entry.path);
-      if (match) positions.add(Number(match[1]) + 1);
-    } else {
-      for (const line of [entry.target?.line, entry.target?.related_line, entry.result.from?.line, entry.result.to?.line]) {
-        if (Number.isInteger(line) && line >= 1 && line <= 6) positions.add(line);
+  const groups = { factor: answer.factors, candidate: answer.yongshen_candidates, timing: answer.timing_candidates };
+  const evidence = new Map(turn.context.evidence.map(entry => [entry.id, entry]));
+  for (const section of result.querySelectorAll('[data-reading-reference]')) {
+    const [group, index] = section.dataset.readingReference.split('-');
+    const item = groups[group][index];
+    const positions = new Set(item.targets?.map(target => target.line));
+    for (const id of item.evidence_ids) {
+      const entry = evidence.get(id);
+      if (entry.kind === 'program_fact') {
+        const match = /^\/lines\/([0-5])(?:\/|$)/.exec(entry.path);
+        if (match) positions.add(Number(match[1]) + 1);
+      } else {
+        for (const line of [entry.target?.line, entry.target?.related_line, entry.result.from?.line, entry.result.to?.line]) {
+          if (Number.isInteger(line) && line >= 1 && line <= 6) positions.add(line);
+        }
       }
     }
-  }
-  if (positions.size) {
+    if (!positions.size) continue;
     const links = document.createElement('div');
     links.className = 'reading-line-links';
     links.setAttribute('role', 'group');
@@ -72,16 +73,7 @@ function decorateReading(result, turn, castId) {
       button.setAttribute('aria-pressed', 'false');
       links.append(button);
     }
-    summary.after(links);
-  }
-  const boundary = [...analysis.children].find(child => child.querySelector(':scope > h3')?.textContent === '不确定性');
-  if (boundary) {
-    const details = document.createElement('details');
-    details.className = 'reading-boundary';
-    const label = document.createElement('summary');
-    label.textContent = '边界说明';
-    details.append(label, boundary);
-    analysis.after(details);
+    section.append(links);
   }
 }
 
@@ -173,11 +165,15 @@ function render() {
   }
   el('readingExportArea').hidden = !pending;
   el('readingPrompt').value = pending ? readingExport(pending) : '';
+  el('externalTextPromptBtn').hidden = Boolean(session.turns.length);
   el('readingFollowArea').hidden = !session.turns.length || !!pending;
   el('readingPaste').value = '';
   el('readingComplete').checked = false;
   el('readingCopyAll').hidden=!session.turns.length;
   el('readingStorageNote').hidden=!session.turns.length&&!pending;
+}
+export function firstExternalReadingDraft() {
+  if (pending && !session.turns.length) return {question: pending.question, historyId: session.historyId};
 }
 export function clearReading() {
   epoch++; session = null; pending = null; renderedSession = null;
@@ -219,7 +215,12 @@ function checkAvailability(prepared){
   parts.notice.append(parts.facts,parts.actions);
   if(capability.blocked){
     const legacy=document.createElement('button');legacy.id='readingSwitchLegacy';legacy.type='button';legacy.className='ai-btn ghost';legacy.textContent='切换普通解读';
-    legacy.addEventListener('click',()=>{el('readingMode').value='legacy';el('readingMode').dispatchEvent(new Event('change'));el('aiStatus').textContent='已切换普通解读。此模式不具备同等取法准入核对，内容仅供参考；点击 AI 解读或输出提示词后才会生成。';el('readModeTabs').querySelector('[data-value=legacy]').focus();});
+    legacy.addEventListener('click',()=>{
+      el('readingMode').value='legacy';
+      el('readingMode').dispatchEvent(new Event('change'));
+      el('aiStatus').textContent='已切换普通解读，请再次点击「AI 解读」。';
+      el('interpretBtn').focus();
+    });
     parts.actions.append(legacy);
     const note=document.createElement('p');note.className='reading-note';note.textContent='普通解读不具备同等取法准入核对；切换不会自动生成回复。';
     parts.notice.append(note);
@@ -280,7 +281,7 @@ export async function startReading(canonical, kind, options={}) {
     render();
     if(!checkAvailability(prepared))return;
     if (kind === 'api') await request(prepared);
-    else { pending = prepared; render(); status('复制提示词给外部 AI，再贴回完整回复。刷新前请复制提示词；历史记录中保留本次导出。'); persist(); }
+    else { pending = prepared; render(); status('复制提示词给外部 AI。只想阅读或保存文字回复时，可改用文字版。'); persist(); }
     const panel = el('readingPanel');
     if (kind !== 'api' || !showWorkbenchReading(panel)) panel.scrollIntoView({ block: 'nearest' });
   });
@@ -301,12 +302,10 @@ export function initializeReading() {
     el('customRoleWrap').hidden = structured;
     el('effortSelect').closest('.settings-group').hidden = hideEffort;
     el('styleSelect').closest('.settings-group').querySelector('.settings-group-title').textContent = '回复风格';
-    el('structuredSettingsNote').hidden = !structured;
   };
   document.addEventListener('reading:reset', clearReading);
   el('readingMode').addEventListener('change', () => {
     syncSettings();
-    el('readingModeNote').hidden = !readingSelected();
     el('readingPanel').hidden = !readingSelected() || (!session && !availabilityNotice);
   });
   const copy = (id, getText) => el(id).addEventListener('click', async () => {

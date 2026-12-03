@@ -190,7 +190,7 @@ function renderHistory(){
     const compatibleMeta = `${r.totalTokens == null ? '未返回用量' : `token共${r.totalTokens}`} · 当前为自定义接口，费用以服务商账单为准`;
     const baseMetaText = isPrompt
       ? '未直接调用AI，仅生成提示词'
-      : r.externalOnly ? '外部 AI 回复，本站未产生 API 费用' : r.provider === 'compatible' ? compatibleMeta : `token共${r.totalTokens||0} · 约¥${(r.costYuan||0).toFixed(4)}`;
+      : r.externalOnly ? (r.readingMode === 'structured' ? '外部 AI 回复，本站未产生 API 费用' : '外部 AI 回复 · 未核对') : r.provider === 'compatible' ? compatibleMeta : `token共${r.totalTokens||0} · 约¥${(r.costYuan||0).toFixed(4)}`;
     const metaText = configLabel ? `${baseMetaText} · ${configLabel}` : baseMetaText;
     const questionHtml = `<div class="history-turn history-turn-user history-q-top"><b>问：</b>${escapeHtml(firstQuestion)}</div>`;
     // roleCustomText/styleCustomText 是这次改动新加的字段，只有"当时选的正是自定义档"才会

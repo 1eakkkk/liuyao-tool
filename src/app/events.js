@@ -1,5 +1,5 @@
 import { selectedRulesMode, buildRulesPair, buildRulesExportPrompt } from '../ai/rules-input.js';
-import { initializeReading, readingSelected, startReading, clearReading } from '../ui/reading.js';
+import { initializeReading, readingSelected, startReading, clearReading, firstExternalReadingDraft } from '../ui/reading.js';
 import {selectedBackground} from '../ui/background.js';
 import { bindDisclosure, setAccordion } from '../ui/disclosure.js';
 import { showRulesExportComparison } from '../ui/rules-debug.js';
@@ -410,6 +410,16 @@ document.getElementById('viewCurrentCastBtn').addEventListener('click', ()=>{
   summary.focus({preventScroll:true});
   summary.scrollIntoView({block:'start',behavior:'instant'});
 });
+document.getElementById('readingTurns').addEventListener('click', event => {
+  const chip = event.target.closest('.reading-line-chip');
+  if (!chip || workbenchOpen() || chip.dataset.cast !== castStore.canonical?.meta.cast_id) return;
+  document.getElementById('viewCurrentCastBtn').click();
+  const view = plateWrap.querySelector('table').getClientRects().length ? 'tbody > tr' : '.plate-cards > .plate-card';
+  const line = plateWrap.querySelectorAll(view)[6 - Number(chip.dataset.line)];
+  line.tabIndex = -1;
+  line.focus({preventScroll:true});
+  line.scrollIntoView({block:'center',behavior:'instant'});
+});
 document.getElementById('newCastBtn').addEventListener('click', ()=>{
   if (workbenchOpen() && !document.getElementById('caster').classList.contains('active')) switchTab('caster', {animate:false});
   if (state.castMode === 'manual') modeSettings.open = true;
@@ -585,13 +595,7 @@ window.addEventListener('storage', (e)=>{
 // Reset only the active workspace; history, settings and cast quota remain saved.
 initializeReading();
 const readingModeChoice = document.getElementById('readingMode');
-const readingInputStatus = document.getElementById('readingInputStatus');
-const readingModeHint = document.getElementById('readingModeHint');
 const readingQuestionStatus = document.getElementById('readingQuestionStatus');
-readingModeChoice.addEventListener('change', () => {
-  readingInputStatus.textContent = '';
-  readingModeHint.hidden = !!readingModeChoice.value;
-});
 questionInput.addEventListener('input', () => {
   readingQuestionStatus.textContent = '';
   questionInput.removeAttribute('aria-invalid');
@@ -616,13 +620,12 @@ function resetEntryDrafts() {
   }
   resetManualLines();
   plateWrap.innerHTML=emptyPlateMarkup;
-  const facts=document.getElementById('factCheckPanel'); facts.replaceChildren(); facts.hidden=true;
   document.getElementById('coinLog').replaceChildren();
   aiResult.textContent=''; aiMeta.textContent=''; aiStatus.textContent='';
   copyRow.style.display='none';
   document.getElementById('readingStatus').textContent='';
   document.getElementById('readingComplete').checked=false;
-  readingModeChoice.value=''; readingModeChoice.dispatchEvent(new Event('change'));
+  readingModeChoice.value='structured'; readingModeChoice.dispatchEvent(new Event('change'));
   syncSelects();
   window.updateCurrentCastStatus();
 }
@@ -712,6 +715,59 @@ closePromptBtn.addEventListener('click', ()=>{
 // 备用工具折叠入口：点一下展开/收起里面的"整理格式"和"生成追问提示词"，
 // 用法与页面里其它折叠区块（block-collapse / settings-group.collapsible）一致。
 bindDisclosure(promptExtraToggle, promptExtraTools.querySelector('.prompt-extra-body'), promptExtraTools, 'prompt-extra-content');
+const saveExternalReplyBtn = document.getElementById('saveExternalReplyBtn');
+function displayTextPrompt(question, historyId) {
+  hidePromptExportBoxes();
+  state.lastExportCastText = formatCastDataForAI(castStore.canonical);
+  state.lastExportQuestion = question;
+  state.lastExportHistoryId = historyId;
+  state.lastExportMode = 'legacy';
+  state.lastStructuredExportInput = null;
+  saveExternalReplyBtn.disabled = false;
+  saveExternalReplyBtn.textContent = '保存到卦簿';
+  showPromptOutput(buildExportPromptText(question, state.lastExportCastText));
+}
+
+document.getElementById('externalTextPromptBtn').addEventListener('click', () => {
+  const draft = firstExternalReadingDraft();
+  if (!draft) return;
+  clearReading();
+  displayTextPrompt(draft.question, draft.historyId);
+  copyPromptBtn.focus({preventScroll:true});
+});
+
+document.getElementById('pasteExternalReplyBtn').addEventListener('click', () => {
+  if (!promptExtraTools.classList.contains('open')) promptExtraToggle.querySelector('button').click();
+  requestAnimationFrame(() => cleanupInputText.focus());
+});
+
+saveExternalReplyBtn.addEventListener('click', () => {
+  const reply = cleanupInputText.value.trim();
+  if (!reply) {
+    showToast('请先贴入外部 AI 回复。');
+    cleanupInputText.focus();
+    return;
+  }
+  const records = loadHistory();
+  const index = records.findIndex(record => record.id === state.lastExportHistoryId);
+  const ts = Date.now();
+  const record = records[index] ?? {
+    id:state.lastExportHistoryId, ts, question:state.lastExportQuestion,
+    cast:buildHistoryCastSnapshot(castStore.canonical),
+  };
+  const saved = {...record, type:'ai', readingMode:'legacy', externalOnly:true, turns:[
+    {role:'user', text:record.question, ts:record.ts},
+    {role:'assistant', text:reply, ts},
+  ]};
+  if (index === -1) records.push(saved);
+  else records[index] = saved;
+  if (!saveHistory(records)) { showToast('未能存入卦簿，请复制原文留存。', 'error'); return; }
+  saveExternalReplyBtn.textContent = '已存入卦簿';
+  saveExternalReplyBtn.disabled = true;
+  renderStats();
+  renderHistory();
+  showToast('外部文字回复已保存。', 'success');
+});
 
 // ---- 贴回矫正：把对方AI回复原文本地跑一遍 stripMarkdown + annotateShichen + annotateGanzhiDay，
 // 不发任何网络请求，纯字符串处理，复用"AI 解读"清洗回复用的同一套函数，保证
@@ -772,11 +828,6 @@ copyFollowUpExportBtn.addEventListener('click', ()=>{
 });
 
 function readQuestionForReading() {
-  if (!readingModeChoice.value) {
-    readingInputStatus.textContent = '请先选择解读方式。';
-    document.querySelector('#readModeTabs button').focus();
-    return null;
-  }
   const question = questionInput.value.trim();
   if (!question) {
     readingQuestionStatus.textContent = '请先填写想问的问题。';
@@ -788,7 +839,6 @@ function readQuestionForReading() {
     showToast('传统上卦师不轻断生死寿数，这类问题这里不会生成解读——如果是身体或者情绪上的真实担忧，更建议找医生或者信得过的人聊聊', 'error', 6000);
     return null;
   }
-  readingInputStatus.textContent = '';
   return question;
 }
 
@@ -874,9 +924,9 @@ interpretBtn.addEventListener('click', async (event)=>{
     }
 
     if (readingSelected()) {
-      aiStatus.textContent = '正在准备结构化解读…';
+      aiStatus.textContent = '正在准备解读…';
       await startReading(castStore.canonical, 'api', {backgroundSearch});
-      aiStatus.textContent = '结构化核对结果见下方';
+      aiStatus.textContent = '';
       return;
     }
     aiStatus.textContent = `正在调用 ${providerDisplayName(activeProvider())} 生成解卦回复…`;
@@ -1026,12 +1076,8 @@ promptBtn.addEventListener('click', async (event)=>{
       return;
     }
     clearReading();
-    const castText = formatCastDataForAI(castStore.canonical);
-    state.lastExportCastText = castText;
-    state.lastExportQuestion = question;
-    state.lastExportMode = 'legacy';
-    state.lastStructuredExportInput = null;
-    showPromptOutput(buildExportPromptText(question, castText));
+    const historyId = Date.now();
+    displayTextPrompt(question, historyId);
     if (new URLSearchParams(location.search).get('debug') === '1') {
       if (question !== castStore.canonical.question.text) throw new Error('实验导出问题与卦盘不一致');
       showAiExportComparison(buildPairedPromptExports(castStore.canonical), selectedAiInputMode());
@@ -1048,8 +1094,8 @@ promptBtn.addEventListener('click', async (event)=>{
     // 被外层catch误报成"生成提示词时出错了"，那会让人误以为上面显示的提示词也不作数。
     try{
       appendHistory({
-        id: Date.now(),
-        ts: Date.now(),
+        id: historyId,
+        ts: historyId,
         type: 'prompt',
         question,
         cast: buildHistoryCastSnapshot(castStore.canonical),

@@ -32,7 +32,7 @@ try{for(const width of [1280,390,320])for(const mapped of [false,true]){
   await page.locator('#interpretBtn').click();await page.locator('#readingAvailability').waitFor();assert.equal(requests.length,0,'Unsupported API must not call provider with a Key');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
   await page.screenshot({path:`${dir}/${local?'local':'production'}-${engine}-${width}-uncovered.png`});
-  await page.locator('#readingSwitchLegacy').click();assert.equal(await page.locator('#readingMode').inputValue(),'legacy');assert.equal(requests.length,0,'Mode switch must not auto submit');assert((await page.locator('#aiStatus').textContent()).includes('不具备同等'));
+  await page.locator('#readingSwitchLegacy').click();assert.equal(await page.locator('#readingMode').inputValue(),'legacy');assert.equal(requests.length,0,'Mode switch must not auto submit');assert((await page.locator('#aiStatus').textContent()).includes('已切换普通解读'));
   await page.reload({waitUntil:'domcontentloaded'});assert.equal(await page.locator('#readingAvailability').count(),0);assert.equal(await page.locator('#questionInput').inputValue(),'');
   const oldText='当前依据不足，不能据此判断目标能否达成。\n\n当前取法覆盖不足，不能据此判断目标能否达成。未核对的象意假设不参与主判断。\n\n一般建议：原回复 <img src=x>';
   const oldRecord={id:'old-unavailable',ts:Date.now(),readingMode:'structured',type:'structured',question:'旧问题',turns:[{role:'user',text:'旧问题'},{role:'assistant',text:oldText}]};

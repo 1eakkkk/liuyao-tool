@@ -102,6 +102,13 @@ async function verifySharedPlate(browser, base, engine) {
     await sender.locator('#manualCastBtn').click();
     await sender.locator('#copyPlateTextBtn').click();
     assert((await sender.evaluate(() => window.lastCopied)).includes('00:17 UTC+08:00'));
+    const quotaBeforeCopy = await sender.locator('#castQuotaHint').textContent();
+    await sender.locator('#copyPlatePromptBtn').click();
+    const copiedPrompt = await sender.evaluate(() => window.lastCopied);
+    assert(copiedPrompt.includes(question) && copiedPrompt.includes('00:17 UTC+08:00'));
+    assert.match(copiedPrompt, /角色设定/);
+    assert.match(copiedPrompt, /《增删卜易》/);
+    assert.equal(await sender.locator('#castQuotaHint').textContent(), quotaBeforeCopy);
     await sender.locator('#copyPlateShareBtn').click();
     const link = new URL(await sender.evaluate(() => window.lastCopied));
     assert.equal(link.origin, 'https://liuyao.1eak.me');
@@ -153,6 +160,11 @@ async function verifySharedPlate(browser, base, engine) {
     await receiver.locator('#copyPlateShareBtn').click();
     await receiver.locator('#plateCopyFallback').waitFor();
     assert.equal(await receiver.locator('#plateCopyFallback').inputValue(), link.href);
+    await receiver.locator('#copyPlatePromptBtn').click();
+    await receiver.locator('#plateCopyFallback').waitFor();
+    const sharedPrompt = await receiver.locator('#plateCopyFallback').inputValue();
+    assert.match(sharedPrompt, /提问者的问题是：（请在这里填写想问的问题）/);
+    assert(!sharedPrompt.includes(question));
     await receiver.locator('#gotoAiTabBtn').click();
     await receiver.locator('#questionInput').fill('只观察卦盘');
     await receiver.locator('#readingMode').selectOption('structured');
@@ -223,19 +235,9 @@ try {for(const engine of browserEngines()) {
   assert.equal(await page.locator('.header-tools #helpFab').count(),1);
   if(width<=740){await page.locator('.learning-menu > summary').click();assert(await page.locator('#openHelpMenuBtn').isVisible());await page.keyboard.press('Escape');}
   await page.locator('[data-tab=ai]').click();
-  assert.equal(await page.locator('#readingMode').inputValue(),'');
-  assert.equal(await page.locator('#readModeTabs [aria-pressed=true]').count(),0);
-  assert.equal(await page.locator('#readModeTabs .seg-thumb').evaluate(n=>getComputedStyle(n).opacity),'0');
+  assert.equal(await page.locator('#readingMode').inputValue(),'structured');
+  assert(await page.locator('#readModeTabs').isHidden());
   assert(await page.locator('#interpretBtn').isVisible());
-  for (const id of ['interpretBtn', 'promptBtn']) {
-    await page.locator('#'+id).click();
-    assert.equal(await page.locator('#readingInputStatus').textContent(), '请先选择解读方式。');
-    assert(await page.locator('#readModeTabs [data-value=structured]').evaluate(button=>button===document.activeElement));
-    assert(await page.locator('#aiSettings').isHidden());
-    await assertNoCast();
-  }
-  await page.locator('#readModeTabs [data-value=legacy]').click();
-  assert.equal(await page.locator('#readingMode').inputValue(),'legacy');
   for (const id of ['interpretBtn', 'promptBtn']) {
     await page.locator('#'+id).click();
     assert.equal(await page.locator('#readingQuestionStatus').textContent(), '请先填写想问的问题。');
@@ -253,14 +255,29 @@ try {for(const engine of browserEngines()) {
   await page.locator('#aiSettings').waitFor({state:'hidden'});
   if (width === 390) {
     await page.locator('#promptBtn').click();
-    await page.locator('#promptOutputText').waitFor({timeout:90_000});
+    await page.locator('#readingPrompt').waitFor({timeout:90_000});
     assert(await page.locator('#aiSettings').isHidden());
     assert.equal(await page.locator('#plateWrap table').count(), 1);
+    await page.locator('#externalTextPromptBtn').click();
+    await page.locator('#promptOutputText').waitFor();
+    await page.locator('#pasteExternalReplyBtn').click();
+    await page.waitForFunction(() => document.activeElement?.id === 'cleanupInputText');
+    const text = '先做一个短期可验收的小版本。';
+    await page.locator('#cleanupInputText').fill(text);
+    await page.locator('#saveExternalReplyBtn').click();
+    await page.locator('#openJournalBtn').click();
+    const saved = page.locator('.history-item');
+    assert.equal(await saved.count(), 1);
+    assert.match(await saved.locator('.history-item-meta').textContent(), /外部 AI 回复 · 未核对/);
+    await saved.locator('.history-item-head').click();
+    assert((await saved.locator('.history-turn-assistant').textContent()).includes(text));
+    await page.locator('#closeJournalBtn').click();
+    await page.locator('#journalDialog').waitFor({state:'hidden'});
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('liuyao_cast_log')).length), 1);
   }
-  await page.locator('#readingMode').selectOption('structured');await page.reload();
+  await page.locator('#readingMode').selectOption('legacy');await page.reload();
   await page.locator('[data-tab=ai]').click();assert.equal(await page.locator('#questionInput').inputValue(),'');
-  assert.equal(await page.locator('#readingMode').inputValue(),'');
+  assert.equal(await page.locator('#readingMode').inputValue(),'structured');
   await page.locator('#questionInput').fill('返回时清空');await page.goto('about:blank');await page.goBack();
   await page.locator('[data-tab=ai]').click();assert.equal(await page.locator('#questionInput').inputValue(),'');
   await page.locator('[data-tab=caster]').click();await selectCastingMode(page,'manual');
@@ -355,7 +372,7 @@ try {for(const engine of browserEngines()) {
     const today = new Date();
     return `${today.getFullYear()}年${today.getMonth() + 1}月${today.getDate()}日`;
   });
-  assert((await page.locator('#plateWrap .gua-date-row').textContent()).includes(localDate));
+  assert((await page.locator('#castSummary [data-plate-detail=dateText]').textContent()).includes(localDate));
   await page.locator('.term-guide details').first().locator('summary').click();
   await page.locator('.term-guide p').first().waitFor({state:'visible'});
   await selectCastingMode(page,'step');

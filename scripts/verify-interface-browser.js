@@ -66,7 +66,7 @@ try {
         return style.borderWidth === '0px' && style.backgroundColor !== 'rgba(0, 0, 0, 0)' && node.offsetHeight >= 44;
       }));
     }
-    await page.locator('#factCheckPanel > details > summary').click();
+    await page.locator('#castSummary .plate-calendar > summary').click();
     await page.screenshot({ path: `${root}/${width}-caster.png`, fullPage: true });
     await selectAppPanel(page,'guide'); await noOverflow();
     await page.locator('#guide .disclosure-trigger').first().click();
@@ -75,6 +75,7 @@ try {
     await page.locator('#questionInput').fill('只核对初爻六亲，不预测。');
     await page.locator('#toggleSettingsBtn').click();
     await page.locator('#advancedSettings > summary').click();
+    await page.locator('#readModeTabs [data-value=legacy]').click();
     for (const button of await page.locator('.settings-group.collapsible .disclosure-trigger').all()) {
       await button.evaluate(node=>node.scrollIntoView({block:'center'}));
       await button.click();
@@ -92,7 +93,7 @@ try {
     await page.locator('#closeSettingsBtn').click();
     await page.locator('#aiSettings').waitFor({state:'hidden'});
     await page.locator('#readingMode').selectOption('structured');
-    await bounds('#readModeTabs'); await bounds('#readingModeNote'); await noOverflow();
+    assert(await page.locator('#readModeTabs').isHidden()); await bounds('#interpretBtn'); await noOverflow();
     await page.screenshot({ path: `${root}/${width}-ai.png`, fullPage: true });
     await page.locator('#promptBtn').click();
     await page.locator('#readingPrompt').waitFor({ state: 'visible' });

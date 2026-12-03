@@ -1,7 +1,10 @@
 import { evaluateRules } from '../rules/engine.js';
+import { formatCastDataForAI } from '../ai/formatter.js';
+import { buildExportPromptText } from '../ai/prompt-builder.js';
 import { copyTextToClipboard } from './helpers.js';
 import { bindSheet, bindSheetGrip, showToast } from './dialogs.js';
 import { renderPlateImage } from './plate-image.js';
+import { plateRulePromptNotes } from './plate-rule-view.js';
 
 const SITE_URL = 'https://liuyao.1eak.me/';
 const positions = ['初爻', '二爻', '三爻', '四爻', '五爻', '上爻'];
@@ -48,6 +51,11 @@ function civilTime({ timestamp, offset }) {
   return `${clock} UTC${offset < 0 ? '−' : '+'}${pad(Math.floor(absolute / 60))}:${pad(absolute % 60)}`;
 }
 
+function plateDate(cast, time) {
+  const date = cast.display.date_text;
+  return time ? date.replace(/(日)(?=　|$)/, `$1 ${civilTime(time)}`) : date;
+}
+
 export function plateShareFacts(cast, time) {
   const { display, hexagram, calendar } = cast;
   const monthBreaks = evaluateRules(cast).hits
@@ -55,7 +63,7 @@ export function plateShareFacts(cast, time) {
     .map(hit => positions[hit.target.line - 1]).reverse();
   const stemElement = part => `${part.ganzhi}${part.element}`;
   return {
-    date: time ? display.date_text.replace(/(日)(?=　|$)/, `$1 ${civilTime(time)}`) : display.date_text,
+    date: plateDate(cast, time),
     pillars: display.four_pillars_text,
     kongwang: calendar.kongwang.join('、'),
     monthBreak: calendar.month_branch ? monthBreaks.join('、') || '无' : '月柱未定',
@@ -96,6 +104,19 @@ export function formatPlateText(cast, time) {
   ].join('\n');
 }
 
+export function formatPlateAiPrompt(cast, time) {
+  const question = cast.question.text.trim() || '（请在这里填写想问的问题）';
+  let plate = formatCastDataForAI(cast);
+  if (cast.meta.source === 'shared') {
+    plate = plate.replace(/^.*\n/, '排盘来源：按分享链接所含的原始六爻与起卦时间还原。\n');
+  }
+  return buildExportPromptText(question, [
+    `起卦时间：${plateDate(cast, time)}`,
+    plate,
+    plateRulePromptNotes(cast),
+  ].join('\n\n'));
+}
+
 let currentCast = null;
 let closePlateImage;
 
@@ -132,6 +153,9 @@ export function initializePlateShare() {
   }
   element('copyPlateTextBtn').addEventListener('click', () => {
     if (currentCast) copy(formatPlateText(currentCast, plateTimes.get(currentCast)), '已复制文本排盘');
+  });
+  element('copyPlatePromptBtn').addEventListener('click', () => {
+    if (currentCast) copy(formatPlateAiPrompt(currentCast, plateTimes.get(currentCast)), '已复制 AI 提示词，可粘贴到对话中');
   });
   element('copyPlateShareBtn').addEventListener('click', () => {
     if (!currentCast) return;

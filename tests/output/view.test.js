@@ -82,12 +82,24 @@ test('long conclusions display in full without rendering HTML or changing the sa
   const container=document.createElement('div'); renderOutputResult(container,result,context);
   const conclusion=container.querySelector('.reading-conclusion');
   expect(conclusion.textContent).toBe(answer.answer);
+  expect(conclusion.querySelector('.reading-lead')).toBeNull();
   expect(container.querySelector('img')).toBeNull();
   expect(container.querySelector('.reading-analysis').open).toBe(false);
   expect(JSON.stringify(result.answer)).toBe(raw);
 });
 
-test('one disclosure preserves every factor in AI order without changing the answer', () => {
+test('highlights only the opening sentences when a reply arrives as one paragraph', () => {
+  const answer = syntheticOutput(context);
+  const opening = '适合先做一个小版本。优先验证最需要确认的一步。';
+  answer.answer = opening + '完成后再根据反馈调整范围。'.repeat(12);
+  const result = parseOutputAnswer(JSON.stringify(answer), context, { completed: true });
+  const container = document.createElement('div');
+  renderOutputResult(container, result, context);
+  expect(container.querySelector('.reading-lead').textContent).toBe(opening);
+  expect(container.querySelector('.reading-conclusion').textContent).toBe(answer.answer);
+});
+
+test('three reasons are readable before opening the full details, without changing the answer', () => {
   const answer = syntheticOutput(context);
   answer.factors = ['support', 'oppose', 'conditional', 'neutral'].map((value, i) => ({
     assessment: value, interpretation: `原回复第 ${i + 1} 项解释`, evidence_ids: answer.factors[0].evidence_ids,
@@ -97,21 +109,25 @@ test('one disclosure preserves every factor in AI order without changing the ans
   const saved = JSON.stringify(result.answer);
   const container = document.createElement('div'); renderOutputResult(container, result, context);
   expect(container.querySelectorAll('.reading-analysis')).toHaveLength(1);
-  expect(container.querySelector('.reading-factor-overview')).toBeNull();
+  const reasons = container.querySelector('.reading-reasons');
+  expect([...reasons.querySelectorAll('.reading-reason > p')].map(p=>p.textContent))
+    .toEqual(answer.factors.slice(0, 3).map(f=>f.interpretation));
+  expect(reasons.querySelector('.reading-evidence-sources')).toBeNull();
   const full = container.querySelector('.reading-analysis');
   expect(full.open).toBe(false);
-  expect([...full.querySelectorAll('section > p:first-of-type')].slice(0,4).map(p=>p.textContent)).toEqual(answer.factors.map(f=>f.interpretation));
+  expect(full.querySelector('section > p:first-of-type').textContent).toBe(answer.factors[3].interpretation);
   expect(full.textContent).toContain(answer.factors[3].interpretation);
   expect(full.querySelectorAll('.reading-evidence-sources')).toHaveLength(4 + answer.yongshen_candidates.length);
   expect(JSON.stringify(result.answer)).toBe(saved);
 });
 
-test('full factor explanations preserve Unicode and display plain text inside the disclosure', () => {
+test('reason excerpts hide program fields and keep the full explanation as plain text', () => {
   const answer = syntheticOutput(context);
-  answer.factors[0].interpretation = '🙂'.repeat(181) + '<img src=x onerror="bad()">';
+  const explanation = '🙂'.repeat(181) + '<img src=x onerror="bad()">';
+  answer.factors[0].interpretation = '程序依据：第三爻是本盘世爻。\nAI解释：' + explanation;
   const result = parseOutputAnswer(JSON.stringify(answer), context, { completed: true });
   const container = document.createElement('div'); renderOutputResult(container, result, context);
-  expect(container.querySelector('.reading-analysis section > p').textContent).toBe(answer.factors[0].interpretation);
+  expect(container.querySelector('.reading-reason > p').textContent).toBe(explanation);
   expect(container.querySelector('img')).toBeNull();
 });
 

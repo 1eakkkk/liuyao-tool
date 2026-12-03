@@ -10,11 +10,10 @@ vi.mock('../../src/ui/helpers.js', async importOriginal => ({
 const require = createRequire(import.meta.url);
 const { baseline } = require('./harness.cjs');
 let app, castStore;
-// Presentation moves the diagram first and folds the calendar. Compare every factual
-// result element in a stable order, independent of those layout containers.
+// Compare the main result markup independently of its layout containers.
 function plateResults(html) {
   const root=document.createElement('div'); root.innerHTML=html;
-  return ['table','.plate-cards','.gua-diagram','.gua-name-row'].map(selector=>root.querySelector(selector)?.outerHTML || '').join('');
+  return ['table','.plate-cards','.gua-diagram'].map(selector=>root.querySelector(selector)?.outerHTML || '').join('');
 }
 beforeAll(async () => {
   vi.useFakeTimers();
@@ -42,6 +41,13 @@ for (const fixture of fixtures) {
     expect(cast).toEqual(overviewPresentation(expected.cast));
     expect(app.formatCastDataForAI(cast)).toBe(overviewCastText(expected.text));
     expect(plateResults(document.getElementById('castDiagram').innerHTML + document.getElementById('plateWrap').innerHTML)).toBe(plateResults(overviewPlateHtml(expected.plate)));
+    for (const field of ['dateText', 'palaceText', 'lowerUpperText']) {
+      expect(document.querySelector(`[data-plate-detail="${field}"]`).textContent).toBe(expected.cast[field]);
+    }
+    expect([...document.querySelectorAll('#castCalendarSummary dd')].map(node => node.textContent)).toEqual([
+      expected.cast.yearGanzhi, expected.cast.monthGanzhi, expected.cast.ganzhi, expected.cast.hourGanzhi,
+      expected.cast.kongText.replace('空亡：', ''),
+    ]);
     expect(app.buildExportPromptText(input.question, app.formatCastDataForAI(cast))).toBe(overviewExportPrompt(expected.export));
     const snapshot = app.buildHistoryCastSnapshot(castStore.canonical);
     const {canonical, ...legacySnapshot} = JSON.parse(JSON.stringify(snapshot));
