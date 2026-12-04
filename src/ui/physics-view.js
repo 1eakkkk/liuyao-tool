@@ -169,7 +169,7 @@ function performCast(options = {}, startEvent = null){
     <svg class="physics-scene" viewBox="0 0 600 400" role="img" aria-label="铜钱物理投掷桌面">
     <defs><radialGradient id="table-glow"><stop stop-color="var(--stage-center)"/><stop offset="1" stop-color="var(--stage-edge)"/></radialGradient><radialGradient id="coin-shadow"><stop stop-color="#000" stop-opacity=".5"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>${coinArtwork}</defs>
     <rect width="600" height="400" fill="url(#table-glow)"/>
-    <g fill="none" stroke="var(--ui-accent)" stroke-opacity=".14">
+    <g fill="none" stroke="var(--accent)" stroke-opacity=".16">
       <ellipse cx="300" cy="238" rx="236" ry="136"/>
       <ellipse cx="300" cy="238" rx="244" ry="142" stroke-dasharray="1 9"/>
     </g>

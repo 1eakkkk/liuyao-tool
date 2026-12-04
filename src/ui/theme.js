@@ -1,5 +1,6 @@
 const root = document.documentElement;
 const system = window.matchMedia?.('(prefers-color-scheme: dark)');
+const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 const themeKey = 'liuyao_theme';
 const accentKey = 'liuyao_accent';
 const palette = document.getElementById('palettePopover');
@@ -9,10 +10,35 @@ const systemButton = palette.querySelector('[data-theme-choice-button=system]');
 const swatches = [...palette.querySelectorAll('[data-accent-choice]')];
 let choice = root.dataset.themeChoice || 'system';
 let accent = root.dataset.accent || 'sage';
+let themeSwitchTimer = 0;
 
-function apply() {
+function clearThemeSwitch() {
+  if (themeSwitchTimer) {
+    clearTimeout(themeSwitchTimer);
+    themeSwitchTimer = 0;
+  }
+  root.classList.remove('theme-switching');
+}
+
+function beginThemeSwitch() {
+  if (reducedMotion?.matches) {
+    clearThemeSwitch();
+    return;
+  }
+  if (themeSwitchTimer) clearTimeout(themeSwitchTimer);
+  root.classList.add('theme-switching');
+  themeSwitchTimer = setTimeout(() => {
+    themeSwitchTimer = 0;
+    root.classList.remove('theme-switching');
+  }, 560);
+}
+
+function apply(animate = false) {
   const dark = choice === 'dark' || (choice === 'system' && system?.matches);
-  root.dataset.theme = dark ? 'dark' : 'light';
+  const nextTheme = dark ? 'dark' : 'light';
+  const changed = root.dataset.theme !== nextTheme || root.dataset.accent !== accent;
+  if (animate && changed) beginThemeSwitch();
+  root.dataset.theme = nextTheme;
   root.dataset.themeChoice = choice;
   root.dataset.accent = accent;
   document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--bg-canvas').trim();
@@ -46,7 +72,7 @@ paletteButton.addEventListener('click', () => {
 themeToggle.addEventListener('click', () => {
   choice = root.dataset.theme === 'dark' ? 'light' : 'dark';
   remember(themeKey, choice);
-  apply();
+  apply(true);
 });
 palette.addEventListener('click', event => {
   const swatch = event.target.closest('[data-accent-choice]');
@@ -57,7 +83,7 @@ palette.addEventListener('click', event => {
     choice = 'system';
     remember(themeKey, choice);
   } else return;
-  apply();
+  apply(true);
   setPaletteOpen(false, true);
 });
 document.addEventListener('pointerdown', event => {
@@ -69,13 +95,16 @@ document.addEventListener('keydown', event => {
     setPaletteOpen(false, true);
   }
 });
-system?.addEventListener('change', apply);
+system?.addEventListener('change', () => apply(true));
+reducedMotion?.addEventListener('change', event => {
+  if (event.matches) clearThemeSwitch();
+});
 window.addEventListener('storage', event => {
   if (event.key === themeKey || event.key === null)
     choice = ['light','dark','system'].includes(event.newValue) ? event.newValue : 'system';
   if (event.key === accentKey || event.key === null)
     accent = swatches.some(swatch => swatch.dataset.accentChoice === event.newValue) ? event.newValue : 'sage';
-  if ([themeKey,accentKey,null].includes(event.key)) apply();
+  if ([themeKey,accentKey,null].includes(event.key)) apply(true);
 });
 
 apply();

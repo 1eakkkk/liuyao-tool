@@ -73,14 +73,13 @@ try {
 
         await selectAppPanel(page, 'ai');
         await page.locator('#openSettingsBtn').click();
-        await page.locator('#advancedSettings > summary').click();
-        await page.waitForFunction(() => getComputedStyle(document.querySelector('#readModeTabs .seg-thumb')).opacity === '1');
-        const thumb = await page.locator('#readModeTabs > .seg-thumb').elementHandle();
-        await page.locator('#readModeTabs [data-value=legacy]').click();
-        await waitForMotion(page, '#readModeTabs > .seg-thumb', 'transform');
-        await page.locator('#readModeTabs [data-value=structured]').click();
-        await waitForMotion(page, '#readModeTabs > .seg-thumb', 'transform');
-        assert(await thumb.evaluate(element => element === document.querySelector('#readModeTabs > .seg-thumb')));
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('#modelTabs .seg-thumb')).opacity === '1');
+        const thumb = await page.locator('#modelTabs > .seg-thumb').elementHandle();
+        await page.locator('#modelTabs [data-value=deepseek-v4-pro]').click();
+        await waitForMotion(page, '#modelTabs > .seg-thumb', 'transform');
+        await page.locator('#modelTabs [data-value=deepseek-flash]').click();
+        await waitForMotion(page, '#modelTabs > .seg-thumb', 'transform');
+        assert(await thumb.evaluate(element => element === document.querySelector('#modelTabs > .seg-thumb')));
 
         await page.locator('#closeSettingsBtn').click();
         await page.locator('#aiSettings').waitFor({state:'hidden'});
