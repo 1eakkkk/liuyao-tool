@@ -394,15 +394,33 @@ document.getElementById('viewCurrentCastBtn').addEventListener('click', ()=>{
   summary.focus({preventScroll:true});
   summary.scrollIntoView({block:'start',behavior:'instant'});
 });
+let plateArrivalTimer = 0;
+let plateArrivalTarget = null;
 document.getElementById('readingTurns').addEventListener('click', event => {
   const chip = event.target.closest('.reading-line-chip');
   if (!chip || workbenchOpen() || chip.dataset.cast !== castStore.canonical?.meta.cast_id) return;
   document.getElementById('viewCurrentCastBtn').click();
   const view = plateWrap.querySelector('table').getClientRects().length ? 'tbody > tr' : '.plate-cards > .plate-card';
   const line = plateWrap.querySelectorAll(view)[6 - Number(chip.dataset.line)];
+  if (!line) return;
   line.tabIndex = -1;
   line.focus({preventScroll:true});
   line.scrollIntoView({block:'center',behavior:'instant'});
+  clearTimeout(plateArrivalTimer);
+  plateArrivalTimer = 0;
+  if (plateArrivalTarget) {
+    plateArrivalTarget.classList.remove('is-arrival-highlight');
+    plateArrivalTarget = null;
+  }
+  if (!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+    line.classList.add('is-arrival-highlight');
+    plateArrivalTarget = line;
+    plateArrivalTimer = setTimeout(() => {
+      line.classList.remove('is-arrival-highlight');
+      if (plateArrivalTarget === line) plateArrivalTarget = null;
+      plateArrivalTimer = 0;
+    }, 900);
+  }
 });
 document.getElementById('newCastBtn').addEventListener('click', ()=>{
   if (workbenchOpen() && !document.getElementById('caster').classList.contains('active')) switchTab('caster', {animate:false});

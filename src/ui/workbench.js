@@ -5,11 +5,23 @@ const wide = window.matchMedia?.('(min-width: 960px)');
 let view;
 let castId;
 let indicated = [];
+let pinnedIndicated = [];
 let pressed = [];
 let hovered = [];
 let focused = [];
 let pinned = [];
 let positions = new Map();
+
+function syncLinkedTargets(chips) {
+  const referenced = new Set(chips.map(button => Number(button.dataset.line)));
+  for (const [line, nodes] of positions) {
+    const active = referenced.has(line);
+    for (const node of nodes) {
+      if (active) node.dataset.linkedTarget = 'true';
+      else delete node.dataset.linkedTarget;
+    }
+  }
+}
 
 function platePositions() {
   const rows = [...view.plate.querySelectorAll('tbody > tr')].reverse();
@@ -25,13 +37,21 @@ function platePositions() {
 
 function showLinks() {
   for (const item of indicated) item.classList.remove('is-linked-highlight');
+  for (const item of pinnedIndicated) item.classList.remove('is-linked-pinned');
   for (const button of pressed) button.setAttribute('aria-pressed', 'false');
   const active = hovered.length ? hovered : focused.length ? focused : pinned;
   const chips = [...view.reading.querySelectorAll('.reading-line-chip')].filter(button => button.dataset.cast === castId);
+  syncLinkedTargets(chips);
   indicated = [...active.flatMap(line => positions.get(line) ?? []),
     ...chips.filter(button => active.includes(Number(button.dataset.line)))];
   pressed = chips.filter(button => pinned.includes(Number(button.dataset.line)));
+  const pinnedActive = active.filter(line => pinned.includes(line));
+  pinnedIndicated = [
+    ...pinnedActive.flatMap(line => positions.get(line) ?? []),
+    ...pressed,
+  ];
   for (const item of indicated) item.classList.add('is-linked-highlight');
+  for (const item of pinnedIndicated) item.classList.add('is-linked-pinned');
   for (const button of pressed) button.setAttribute('aria-pressed', 'true');
 }
 
@@ -82,7 +102,13 @@ export function syncWorkbench(tab = document.querySelector('.panel.active')?.id)
     castId = nextCast;
     clearLinks();
   }
+  const previousPositions = positions;
   positions = desktop ? platePositions() : new Map();
+  if (!desktop) {
+    for (const nodes of previousPositions.values()) {
+      for (const node of nodes) delete node.dataset.linkedTarget;
+    }
+  }
   showLinks();
   if (inContent && active !== document.activeElement && active.getClientRects().length) active.focus({preventScroll:true});
   caster.classList.toggle('has-workbench', desktop && tab === 'caster');

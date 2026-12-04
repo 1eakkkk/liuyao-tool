@@ -77,9 +77,10 @@ function renderProseWithLead(container, prose) {
   return p;
 }
 
-function renderThinkingDisclosure(doc, reasoningText) {
+function renderThinkingDisclosure(doc, reasoningText, { open = false } = {}) {
   const details = doc.createElement('details');
   details.className = 'reading-thinking acc-card';
+  if (open) details.open = true;
   const summary = doc.createElement('summary');
   summary.className = 'acc-trigger';
   const label = doc.createElement('span');
@@ -105,11 +106,11 @@ function renderThinkingDisclosure(doc, reasoningText) {
   return details;
 }
 
-function renderTurnCard(turn, canonical) {
+function renderTurnCard(turn, canonical, { animate = true, thinkingOpen = false } = {}) {
   const doc = document;
   const block = doc.createElement('article');
-  block.className = 'reading-block stagger-in';
-  block.style.setProperty('--d', '1');
+  block.className = animate ? 'reading-block stagger-in' : 'reading-block';
+  if (animate) block.style.setProperty('--d', '1');
 
   const question = doc.createElement('h3');
   question.textContent = `问：${turn.question}`;
@@ -144,7 +145,7 @@ function renderTurnCard(turn, canonical) {
   }
 
   if (turn.reasoningText) {
-    result.append(renderThinkingDisclosure(doc, turn.reasoningText));
+    result.append(renderThinkingDisclosure(doc, turn.reasoningText, { open: thinkingOpen }));
   }
 
   const { directionLabel, prose } = extractDirectionAndProse(turn.text);
@@ -220,7 +221,7 @@ function render() {
     turnsRoot.replaceChildren();
     renderedSession = session;
   }
-  const existing = turnsRoot.querySelectorAll(':scope > article:not(.is-streaming)').length;
+  const existing = turnsRoot.querySelectorAll(':scope > article:not(.is-streaming):not(.is-error)').length;
   for (const turn of session.turns.slice(existing)) {
     turnsRoot.append(renderTurnCard(turn, session.canonical));
   }
@@ -239,6 +240,7 @@ function render() {
 
 function createLiveStreamingCard(questionText) {
   const turnsRoot = el('readingTurns');
+  turnsRoot.querySelectorAll(':scope > article.is-error').forEach(node => node.remove());
   const doc = document;
   const block = doc.createElement('article');
   block.className = 'reading-block is-streaming stagger-in';
@@ -291,10 +293,19 @@ function createLiveStreamingCard(questionText) {
       prose.append(cursor);
     },
     getReasoning() { return latestReasoning; },
+    finish(turn, canonical) {
+      stopTimer();
+      cursor.remove();
+      const thinkingOpen = !thinkingFold.hidden && thinkingFold.open;
+      const card = renderTurnCard(turn, canonical, { animate: false, thinkingOpen });
+      block.replaceWith(card);
+    },
     cleanup(errorMessage = null) {
       stopTimer();
       cursor.remove();
       if (errorMessage) {
+        block.classList.remove('is-streaming');
+        block.classList.add('is-error');
         thinkingStatus.hidden = false;
         thinkingStatus.className = 'convo-feedback';
         thinkingStatus.textContent = errorMessage;
@@ -358,7 +369,6 @@ async function request(questionText, { isFollowUp = false, backgroundSearch = nu
       live.cleanup();
       return;
     }
-    live.cleanup();
     readingProviders.set(session, identity);
     const { warnings } = checkReadingFacts(result.text, session.canonical);
     const turn = {
@@ -379,6 +389,7 @@ async function request(questionText, { isFollowUp = false, backgroundSearch = nu
     };
     session.turns.push(turn);
     pending = null;
+    live.finish(turn, session.canonical);
     render();
     const turnHint = session.turns.length >= 8 ? '（本卦已连续对话较多轮，如换新事建议新起一卦）' : '';
     status(result.interrupted ? `解读未完整结束，已保留收到的内容。${turnHint}` : `解读完成。${turnHint}`, !result.interrupted);
