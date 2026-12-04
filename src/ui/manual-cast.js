@@ -52,17 +52,17 @@ function buildManualLinesUI(){
       </select>
     </div>
   `).join('');
-  for (const input of manualLineInputs()) {
+  for (const [idx, input] of manualLineInputs().entries()) {
     input.addEventListener('change', ()=>{
       manualStatus().textContent = '';
-      if(state.castMode === 'manual') renderManualPreview();
+      if(state.castMode === 'manual') renderManualPreview(idx);
     });
   }
 }
 
 
 // 预览只读六爻输入，正式生成排盘时才提交到当前工作区。
-function renderManualPreview(){
+function renderManualPreview(changedPos = -1){
   document.getElementById('castSummary').hidden = true;
   document.getElementById('castNext').hidden = true;
   const sums = manualLineInputs().map(input => Number(input.value));
@@ -107,7 +107,8 @@ function renderManualPreview(){
         ? `<span class="gd-bar-full"></span>`
         : `<span class="gd-bar-half gd-bar-left"></span><span class="gd-bar-half gd-bar-right"></span>`;
       const mark = l.moving ? (l.yang ? '○' : '✕') : '';
-      rows.push(`<div class="gd-line${l.moving ? ' moving' : ''}">
+      const justSelected = pos === changedPos ? ' is-just-selected' : '';
+      rows.push(`<div class="gd-line${l.moving ? ' moving' : ''}${justSelected}">
         <span class="gd-bar">${bar}</span><span class="gd-mark">${mark}</span><span class="gd-tag">${posLabel}</span>
       </div>`);
     }else{

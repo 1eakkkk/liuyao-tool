@@ -169,11 +169,12 @@ function initializePlateImage() {
   const original = element('openPlateImageOriginal');
   const copy = element('copyPlateImageBtn');
   const share = element('sharePlateImageBtn');
+  const body = dialog.querySelector('.plate-image-body');
   const root = document.documentElement;
   let source, question, file, objectUrl, renderId = 0;
 
   const themeObserver = new MutationObserver(() => {
-    if (dialog.classList.contains('sheet-visible')) draw();
+    if (dialog.classList.contains('sheet-visible')) draw({ keepPreview: true });
   });
   const sheet = bindSheet(dialog, () => {
     themeObserver.disconnect();
@@ -186,6 +187,8 @@ function initializePlateImage() {
   function resetImage() {
     renderId++;
     file = null;
+    body.classList.remove('is-loading');
+    preview.classList.remove('is-updating');
     figure.hidden = actions.hidden = retry.hidden = true;
     preview.removeAttribute('src');
     download.removeAttribute('href');
@@ -194,10 +197,20 @@ function initializePlateImage() {
     objectUrl = null;
   }
 
-  async function draw() {
-    resetImage();
-    const id = renderId;
-    status.textContent = '正在生成长图…';
+  async function draw({ keepPreview = false } = {}) {
+    const canKeep = keepPreview && !figure.hidden && !!preview.getAttribute('src');
+    let id;
+    if (canKeep) {
+      id = ++renderId;
+      retry.hidden = true;
+      preview.classList.add('is-updating');
+      status.textContent = '正在更新长图…';
+    } else {
+      resetImage();
+      id = renderId;
+      body.classList.add('is-loading');
+      status.textContent = '正在生成长图…';
+    }
     try {
       const text = include.getAttribute('aria-checked') === 'true' ? question : '';
       const image = await renderPlateImage(source, text, `一念六爻 · ${SITE_URL}`,
@@ -206,15 +219,19 @@ function initializePlateImage() {
       const {blob, dataUrl} = image;
       const date = source.date?.match(/(\d{4})年(\d{1,2})月(\d{1,2})日/)?.slice(1)
         .map(part => part.padStart(2, '0')).join('-');
+      const previousUrl = objectUrl;
       file = new File([blob], date ? `一念六爻-排盘-${date}.png` : '一念六爻-排盘.png', {type: 'image/png'});
       objectUrl = URL.createObjectURL(blob);
       download.href = original.href = objectUrl;
       download.download = file.name;
       preview.src = dataUrl;
       preview.alt = `${source.primary}${source.changed ? `变${source.changed}` : ''}的六爻排盘长图`;
+      if (previousUrl) URL.revokeObjectURL(previousUrl);
       copy.hidden = !(window.isSecureContext && window.ClipboardItem && navigator.clipboard?.write &&
         (typeof ClipboardItem.supports !== 'function' || ClipboardItem.supports('image/png')));
       share.hidden = !(navigator.share && navigator.canShare?.({files: [file]}));
+      body.classList.remove('is-loading');
+      preview.classList.remove('is-updating');
       status.textContent = '';
       figure.hidden = actions.hidden = false;
     } catch {
@@ -246,9 +263,9 @@ function initializePlateImage() {
   include.addEventListener('click', () => {
     const enabled = include.classList.toggle('on');
     include.setAttribute('aria-checked', String(enabled));
-    draw();
+    draw({ keepPreview: true });
   });
-  retry.addEventListener('click', draw);
+  retry.addEventListener('click', () => draw());
   copy.addEventListener('click', async () => {
     const id = renderId;
     try {

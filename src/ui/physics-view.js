@@ -224,7 +224,7 @@ function performCast(options = {}, startEvent = null){
     }
     function record(line){
       const index=lines.length-1,row=dialog.querySelector(`[data-line="${index}"]`);
-      row.className='is-done'+(line.moving?' is-moving':'')+(line.yang?' is-yang':'');
+      row.className='is-done just-settled'+(line.moving?' is-moving':'')+(line.yang?' is-yang':'');
       row.querySelector('.physics-line-name').textContent={6:'老阴',7:'少阳',8:'少阴',9:'老阳'}[line.sum];
       row.title=line.coins.join(' · ')+`，合计 ${line.sum}`;
       if(lines.length<6){const next=dialog.querySelector(`[data-line="${lines.length}"]`);next.classList.add('is-current','is-pending');next.querySelector('.physics-line-name').textContent='待投';}

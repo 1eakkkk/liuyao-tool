@@ -403,7 +403,7 @@ button:focus-visible, a:focus-visible {
 
 .tile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .control-tile {
-  padding: 10px 12px;
+  padding: var(--pad-tile) 10px;
   border-radius: var(--r-tile);
   background: var(--bg-tile);
   box-shadow: var(--shadow-tile);
@@ -422,7 +422,7 @@ button:focus-visible, a:focus-visible {
 .tile-icon-well {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--r-badge);
   background: var(--bg-surface);
   box-shadow: var(--shadow-tile);
   display: grid;

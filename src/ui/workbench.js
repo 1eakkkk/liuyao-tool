@@ -146,13 +146,17 @@ export function initializeWorkbench() {
     reading: document.getElementById('readingWorkspace'),
   };
   function presentCast() {
+    const wasOpen = !view.host.hidden;
     const desktop = syncWorkbench();
     const ready = !!plate.querySelector('table');
     document.getElementById('castDiagram').classList.toggle('studio-animate', ready);
     if (desktop && ready) {
       delete view.caster.dataset.tabEntry;
       delete view.ai.dataset.tabEntry;
-      replayStagger(host);
+      if (!wasOpen) {
+        plate.getAnimations().forEach(animation => animation.cancel());
+        replayStagger(host);
+      }
     }
   }
   new MutationObserver(presentCast).observe(plate, {childList:true});
