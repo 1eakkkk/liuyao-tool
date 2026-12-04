@@ -58,6 +58,51 @@ function trapTabKey(container, e){
 // 相当于用户没看到、也没确认过的第一个决定被顺带"点头"了。这里用一条 Promise 链把
 // showConfirm 的调用强制排队、同一时间只弹一个，从根上避免这种串线。
 
+const overlayExitTimers = new WeakMap();
+const isReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
+
+function cancelOverlayExit(overlay) {
+  const cancel = overlayExitTimers.get(overlay);
+  if (cancel) {
+    cancel();
+    overlayExitTimers.delete(overlay);
+  }
+}
+
+function showOverlay(overlay) {
+  cancelOverlayExit(overlay);
+  overlay.style.display = 'flex';
+  if (isReducedMotion()) {
+    overlay.classList.add('is-open');
+    return;
+  }
+  overlay.getBoundingClientRect();
+  overlay.classList.add('is-open');
+}
+
+function hideOverlay(overlay, onDone) {
+  cancelOverlayExit(overlay);
+  overlay.classList.remove('is-open');
+  const finish = () => {
+    cancelOverlayExit(overlay);
+    overlay.style.display = 'none';
+    onDone?.();
+  };
+  if (isReducedMotion()) {
+    finish();
+    return;
+  }
+  const onEnd = event => {
+    if (event.target === overlay && event.propertyName === 'opacity') finish();
+  };
+  overlay.addEventListener('transitionend', onEnd);
+  const timer = setTimeout(finish, 240);
+  overlayExitTimers.set(overlay, () => {
+    clearTimeout(timer);
+    overlay.removeEventListener('transitionend', onEnd);
+  });
+}
+
 function showConfirm(message, opts = {}){
   const { title = '确认', okText = '确定', cancelText = '取消' } = opts;
   const run = () => new Promise(resolve=>{
@@ -71,22 +116,26 @@ function showConfirm(message, opts = {}){
     confirmMsg.textContent = message;
     confirmOkBtn.textContent = okText;
     confirmCancelBtn.textContent = cancelText;
-    confirmOverlay.style.display = 'flex';
+    showOverlay(confirmOverlay);
     // 默认焦点给"取消"而不是"确定"：这个弹层大多用在"清空历史"这类不可逆操作上，
     // 键盘用户如果是习惯性按了个Tab+Enter或者手滑碰到回车，落在"取消"上更安全。
     confirmCancelBtn.focus();
 
+    let settled = false;
     function cleanup(result){
-      confirmOverlay.style.display = 'none';
-      if(modal) originalParent.insertBefore(confirmOverlay,originalNext?.parentNode===originalParent?originalNext:null);
+      if (settled) return;
+      settled = true;
       confirmOkBtn.removeEventListener('click', onOk);
       confirmCancelBtn.removeEventListener('click', onCancel);
       confirmOverlay.removeEventListener('click', onOverlayClick);
       document.removeEventListener('keydown', onKeydown);
-      if(previouslyFocused && typeof previouslyFocused.focus === 'function'){
-        previouslyFocused.focus();
-      }
-      resolve(result);
+      hideOverlay(confirmOverlay, () => {
+        if(modal) originalParent.insertBefore(confirmOverlay,originalNext?.parentNode===originalParent?originalNext:null);
+        if(previouslyFocused && typeof previouslyFocused.focus === 'function'){
+          previouslyFocused.focus();
+        }
+        resolve(result);
+      });
     }
     function onOk(){ cleanup(true); }
     function onCancel(){ cleanup(false); }
@@ -139,7 +188,7 @@ function onOnboardOverlayClick(e){
 
 function openOnboard(){
   state.onboardPreviouslyFocused = document.activeElement;
-  onboardOverlay.style.display = 'flex';
+  showOverlay(onboardOverlay);
   if(onboardScroll){ onboardScroll.scrollTop = 0; }
   updateOnboardFade();
   onboardCloseBtn.focus();
@@ -148,25 +197,54 @@ function openOnboard(){
 }
 
 function closeOnboard(){
-  onboardOverlay.style.display = 'none';
   document.removeEventListener('keydown', onOnboardKeydown);
   onboardOverlay.removeEventListener('click', onOnboardOverlayClick);
-  if(state.onboardPreviouslyFocused && typeof state.onboardPreviouslyFocused.focus === 'function'){
-    state.onboardPreviouslyFocused.focus();
-  }
+  const previous = state.onboardPreviouslyFocused;
   state.onboardPreviouslyFocused = null;
+  hideOverlay(onboardOverlay);
+  if(previous && typeof previous.focus === 'function'){
+    previous.focus();
+  }
 }
 
 export const isBottomSheet = () => window.matchMedia?.('(max-width: 640px)')?.matches ?? false;
 
-export function bindSheet(dialog, onClosed) {
+let lockedScrollStyle = null;
+function lockPageScroll() {
+  if (lockedScrollStyle !== null) return;
+  lockedScrollStyle = document.documentElement.style.overflow;
+  document.documentElement.style.overflow = 'hidden';
+}
+function syncPageScrollLock() {
+  if (lockedScrollStyle === null) return;
+  if (!document.querySelector('dialog[open]')) {
+    document.documentElement.style.overflow = lockedScrollStyle;
+    lockedScrollStyle = null;
+  }
+}
+
+function hasActiveConfirm(dialog) {
+  const overlay = dialog.querySelector('#confirmOverlay');
+  return !!overlay && (overlay.classList.contains('is-open') || overlay.style.display === 'flex');
+}
+
+export function bindSheet(dialog, onClosed, { onBeforeClose } = {}) {
   let cancelExit;
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
+  function clearSheetVars() {
+    dialog.style.removeProperty('--sheet-translate');
+    dialog.style.removeProperty('--sheet-backdrop-opacity');
+    dialog.style.removeProperty('--sheet-exit-ms');
+    dialog.style.removeProperty('transform');
+    dialog.style.removeProperty('transition');
+  }
+
   function open() {
     cancelExit?.();
-    dialog.style.removeProperty('--sheet-translate');
+    clearSheetVars();
     if (!dialog.open) {
+      lockPageScroll();
       dialog.showModal();
       // Commit the offscreen panel and transparent backdrop before opening.
       dialog.getBoundingClientRect();
@@ -176,22 +254,44 @@ export function bindSheet(dialog, onClosed) {
     dialog.querySelectorAll('.seg-track').forEach(updateSegThumb);
   }
 
-  function close() {
+  function close({ dragY = 0 } = {}) {
     if (!dialog.open || !dialog.classList.contains('sheet-visible')) return;
-    dialog.classList.remove('sheet-visible');
+    onBeforeClose?.();
     const finish = () => {
       cancelExit?.();
       dialog.close();
-      dialog.style.removeProperty('--sheet-translate');
+      clearSheetVars();
+      syncPageScrollLock();
       onClosed?.();
     };
-    if (reducedMotion?.matches) { finish(); return; }
+    if (reducedMotion?.matches) {
+      dialog.classList.remove('sheet-visible');
+      finish();
+      return;
+    }
+
+    let exitMs = 450;
+    if (dragY > 0 && isBottomSheet()) {
+      const total = Math.max(1, dialog.offsetHeight + 24);
+      const remainingRatio = Math.max(0, Math.min(1, (total - dragY) / total));
+      exitMs = Math.round(180 + remainingRatio * 160);
+      // Hand off the dragged vertical offset to transform so exit glides smoothly without stacking.
+      dialog.style.transition = 'none';
+      dialog.style.transform = `translateY(${dragY}px)`;
+      dialog.style.removeProperty('--sheet-translate');
+      dialog.getBoundingClientRect();
+      dialog.style.removeProperty('transition');
+      dialog.style.removeProperty('transform');
+      dialog.style.setProperty('--sheet-exit-ms', `${exitMs}ms`);
+    }
+    dialog.style.removeProperty('--sheet-backdrop-opacity');
+    dialog.classList.remove('sheet-visible');
 
     const onExit = event => {
       if (event.target === dialog && !event.pseudoElement && event.propertyName === 'transform') finish();
     };
     dialog.addEventListener('transitionend', onExit);
-    const timer = setTimeout(finish, 520);
+    const timer = setTimeout(finish, exitMs + 70);
     cancelExit = () => {
       clearTimeout(timer);
       dialog.removeEventListener('transitionend', onExit);
@@ -201,39 +301,84 @@ export function bindSheet(dialog, onClosed) {
 
   dialog.addEventListener('cancel', event => {
     event.preventDefault();
-    if (!dialog.querySelector('#confirmOverlay')) close();
+    if (!hasActiveConfirm(dialog)) close();
   });
+  dialog.addEventListener('click', event => {
+    if (event.target !== dialog || hasActiveConfirm(dialog)) return;
+    const box = dialog.getBoundingClientRect();
+    if (event.clientX < box.left || event.clientX > box.right ||
+      event.clientY < box.top || event.clientY > box.bottom) {
+      close();
+    }
+  });
+  dialog.addEventListener('close', syncPageScrollLock);
   return {open, close};
 }
 
 export function bindSheetGrip(dialog, dismiss) {
-  const grip = dialog.querySelector('.sheet-grip');
-  let pointer = null, start = 0;
-  grip.addEventListener('pointerdown', event => {
-    if (!isBottomSheet() || !event.isPrimary || event.button !== 0 ||
-      dialog.querySelector('#confirmOverlay')?.style.display === 'flex') return;
+  const handles = [dialog.querySelector('.sheet-grip'), dialog.querySelector('.drawer-header')].filter(Boolean);
+  let pointer = null, activeHandle = null, startY = 0, lastY = 0, lastTime = 0, velocity = 0, currentOffset = 0;
+
+  function onDown(event) {
+    if (!isBottomSheet() || !event.isPrimary || event.button !== 0 || hasActiveConfirm(dialog)) return;
+    if (event.target instanceof Element &&
+      event.target.closest('button, a, input, select, textarea, label, [role="button"]')) return;
     pointer = event.pointerId;
-    start = event.clientY;
-    grip.setPointerCapture(pointer);
+    activeHandle = event.currentTarget;
+    startY = lastY = event.clientY;
+    lastTime = event.timeStamp || performance.now();
+    velocity = 0;
+    currentOffset = 0;
+    activeHandle.setPointerCapture?.(pointer);
     dialog.classList.add('sheet-dragging');
-  });
-  grip.addEventListener('pointermove', event => {
+  }
+
+  function onMove(event) {
     if (event.pointerId !== pointer) return;
-    dialog.style.setProperty('--sheet-translate', `0 ${Math.max(0, event.clientY - start)}px`);
-  });
-  function release(event) {
-    if (event.pointerId !== pointer) return;
-    pointer = null;
-    dialog.classList.remove('sheet-dragging');
-    if (event.type === 'pointerup' && event.clientY - start >= 72) {
-      dismiss();
+    const now = event.timeStamp || performance.now();
+    const dt = now - lastTime;
+    if (dt > 0) {
+      const instantV = (event.clientY - lastY) / dt;
+      velocity = velocity * 0.4 + instantV * 0.6;
+      lastY = event.clientY;
+      lastTime = now;
+    }
+    const rawDy = event.clientY - startY;
+    const offset = rawDy >= 0
+      ? rawDy
+      : -(1 - 1 / (1 + Math.abs(rawDy) / 80)) * 22;
+    currentOffset = offset;
+    dialog.style.setProperty('--sheet-translate', `0 ${offset.toFixed(1)}px`);
+    if (rawDy > 0) {
+      const progress = Math.min(1, rawDy / Math.max(240, dialog.offsetHeight * 0.7));
+      dialog.style.setProperty('--sheet-backdrop-opacity', String(Math.max(0.15, 1 - progress * 0.85)));
     } else {
-      dialog.style.removeProperty('--sheet-translate');
+      dialog.style.removeProperty('--sheet-backdrop-opacity');
     }
   }
-  grip.addEventListener('pointerup', release);
-  grip.addEventListener('pointercancel', release);
-  grip.addEventListener('lostpointercapture', release);
+
+  function release(event) {
+    if (event.pointerId !== pointer) return;
+    const rawDy = event.clientY - startY;
+    const shouldDismiss = event.type === 'pointerup' && (rawDy >= 72 || (rawDy >= 28 && velocity >= 0.55));
+    pointer = null;
+    activeHandle = null;
+    dialog.classList.remove('sheet-dragging');
+    if (shouldDismiss) {
+      dismiss({ dragY: Math.max(0, currentOffset) });
+    } else {
+      dialog.style.removeProperty('--sheet-translate');
+      dialog.style.removeProperty('--sheet-backdrop-opacity');
+    }
+  }
+
+  for (const handle of handles) {
+    handle.addEventListener('pointerdown', onDown);
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', release);
+    handle.addEventListener('pointercancel', release);
+    handle.addEventListener('lostpointercapture', release);
+  }
 }
 
 export { showToast, getFocusableIn, trapTabKey, showConfirm, ONBOARD_KEY, updateOnboardFade, onOnboardKeydown, onOnboardOverlayClick, openOnboard, closeOnboard };

@@ -341,9 +341,10 @@ onboardCloseBtn.addEventListener('click', ()=>{
 helpFab.addEventListener('click', openOnboard);
 if(onboardScroll){
   onboardScroll.addEventListener('scroll', updateOnboardFade);
-  // 横竖屏切换/窗口尺寸变化可能让内容从"需要滚动"变成"一屏放得下"（或反过来），
-  // 跟着重新算一次，不然提示可能在不该出现的时候还留着。
+  // 横竖屏切换/窗口尺寸变化或内部折叠项展开收起时同步更新底部渐隐提示。
   window.addEventListener('resize', updateOnboardFade);
+  onboardScroll.addEventListener('toggle', () => requestAnimationFrame(updateOnboardFade), true);
+  onboardScroll.addEventListener('transitionend', updateOnboardFade);
 }
 bindCharCounter(questionInput, questionCharCounter, 500);
 bindCharCounter(document.getElementById('readingFollow'), followUpCharCounter, 500);
@@ -466,17 +467,12 @@ modelSelect.addEventListener('change', ()=>{
   refreshPriceOverridePlaceholders();
 });
 
-let settingsScrollStyle = '';
 let settingsTrigger = toggleSettingsBtn;
 const headerSettingsBtn = document.getElementById('openSettingsBtn');
 const settingsSheet = bindSheet(aiSettings);
 function openSettings(trigger = toggleSettingsBtn, focusTarget = document.getElementById('closeSettingsBtn')) {
   settingsTrigger = trigger;
   trigger.focus({preventScroll:true});
-  if (!aiSettings.open) {
-    settingsScrollStyle = document.documentElement.style.overflow;
-    document.documentElement.style.overflow = 'hidden';
-  }
   document.getElementById('settingsFeedback').textContent = '';
   settingsSheet.open();
   toggleSettingsBtn.setAttribute('aria-expanded', 'true');
@@ -489,17 +485,12 @@ toggleSettingsBtn.addEventListener('click', ()=>{
   openSettings();
 });
 headerSettingsBtn.addEventListener('click', () => openSettings(headerSettingsBtn));
-document.getElementById('closeSettingsBtn').addEventListener('click', closeSettings);
+document.getElementById('closeSettingsBtn').addEventListener('click', () => closeSettings());
 bindSheetGrip(aiSettings, closeSettings);
 aiSettings.addEventListener('close', ()=>{
-  document.documentElement.style.overflow = settingsScrollStyle;
   toggleSettingsBtn.setAttribute('aria-expanded', 'false');
   headerSettingsBtn.setAttribute('aria-expanded', 'false');
   settingsTrigger.focus({preventScroll:true});
-});
-aiSettings.addEventListener('click', event=>{
-  const rect=aiSettings.getBoundingClientRect();
-  if(event.target===aiSettings && (event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom)) closeSettings();
 });
 
 saveKeyBtn.addEventListener('click', ()=>{

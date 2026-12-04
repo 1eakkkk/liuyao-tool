@@ -52,7 +52,7 @@ export function initializeExperience() {
   let journalTrigger=openButton, journalScroll=0;
   const sheet = bindSheet(dialog, () => {
     if (journalTrigger.getClientRects().length) journalTrigger.focus({preventScroll:true});
-  });
+  }, { onBeforeClose: captureJournalView });
   const readingScroll=new Map();
   function captureJournalView(){
     journalScroll=journalBody.scrollTop;
@@ -78,16 +78,15 @@ export function initializeExperience() {
     focusTarget.focus({preventScroll:true});
     restoreJournalView();
   }
-  function closeJournal() {
+  function closeJournal(options) {
     if (!dialog.classList.contains('sheet-visible')) return;
-    captureJournalView();
-    sheet.close();
+    sheet.close(options);
   }
   openButton.addEventListener('click',()=>{
     renderHistory();
     showJournal(openButton);
   });
-  closeButton.addEventListener('click',closeJournal);
+  closeButton.addEventListener('click',() => closeJournal());
   bindSheetGrip(dialog, closeJournal);
   const registration = document.getElementById('openReadingRegistrationBtn');
   registration.addEventListener('click', () => {
@@ -113,14 +112,8 @@ export function initializeExperience() {
     // A search input consumes Escape before the dialog's native cancel action.
     // Handle it here, while leaving an open select menu's first Escape alone.
     const confirmation=document.getElementById('confirmOverlay');
-    if(confirmation && confirmation.style.display!=='none') return;
+    if(confirmation && (confirmation.classList.contains('is-open') || confirmation.style.display!=='none')) return;
     if(event.key==='Escape' && !event.defaultPrevented){event.preventDefault();closeJournal();}
-  });
-  dialog.addEventListener('cancel',event=>{if (!dialog.querySelector('#confirmOverlay')) closeJournal();}, {capture:true});
-  dialog.addEventListener('click',event=>{
-    if (event.target!==dialog) return;
-    const box=dialog.getBoundingClientRect();
-    if (event.clientX<box.left || event.clientX>box.right || event.clientY<box.top || event.clientY>box.bottom) closeJournal();
   });
   dialog.addEventListener('close',()=>{
     panel.classList.remove('open');openButton.setAttribute('aria-expanded','false');
@@ -137,14 +130,18 @@ export function initializeExperience() {
   menu.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',()=>{
     menu.open=false;document.getElementById(button.dataset.tab).focus({preventScroll:true});
   }));
-  menu.addEventListener('keydown',event=>{
-    if(event.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}
+  document.addEventListener('keydown',event=>{
+    if(menu.open && event.key==='Escape'){
+      event.preventDefault();
+      menu.open=false;
+      menu.querySelector('summary').focus({preventScroll:true});
+    }
   });
   document.getElementById('openHelpMenuBtn').addEventListener('click',()=>{
     menu.open=false;menu.querySelector('summary').focus({preventScroll:true});
     document.getElementById('helpFab').click();
   });
-  document.addEventListener('pointerdown',event=>{if(!menu.contains(event.target))menu.open=false;});
+  document.addEventListener('pointerdown',event=>{if(menu.open && !menu.contains(event.target))menu.open=false;});
   document.querySelector('.site-brand').addEventListener('click',event=>{
     event.preventDefault();switchTab('caster');window.scrollTo({top:0,behavior:reducedMotion()?'instant':'smooth'});
   });

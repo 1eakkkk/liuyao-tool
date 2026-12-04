@@ -241,7 +241,7 @@ function initializePlateImage() {
     themeObserver.observe(root, {attributes: true, attributeFilter: ['data-accent', 'data-theme']});
     draw();
   });
-  dismiss.addEventListener('click', sheet.close);
+  dismiss.addEventListener('click', () => sheet.close());
   bindSheetGrip(dialog, sheet.close);
   include.addEventListener('click', () => {
     const enabled = include.classList.toggle('on');

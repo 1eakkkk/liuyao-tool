@@ -35,6 +35,7 @@ function positionMenu(entry) {
   const width=Math.min(Math.max(box.width,200),right-left);
   // Inside the dialog top layer, use its local coordinates so that the menu
   // stays attached to the trigger while the sheet translates into view.
+  menu.dataset.placement = below ? 'below' : 'above';
   Object.assign(menu.style,{
     position:dialog?'absolute':'fixed',width:`${width}px`,maxHeight:`${height}px`,
     left:`${Math.max(left,Math.min(box.left,right-width))-(sheet?.left ?? 0)}px`,
