@@ -1,40 +1,29 @@
-import { selectedRulesMode, buildRulesPair, buildRulesExportPrompt } from '../ai/rules-input.js';
-import { initializeReading, readingSelected, startReading, clearReading, firstExternalReadingDraft } from '../ui/reading.js';
-import {selectedBackground} from '../ui/background.js';
+import { initializeReading, startReading, clearReading } from '../ui/reading.js';
+import { selectedBackground } from '../ui/background.js';
 import { bindDisclosure, setAccordion } from '../ui/disclosure.js';
-import { showRulesExportComparison } from '../ui/rules-debug.js';
-import { buildPairedPromptExports, buildStructuredExportPrompt } from '../ai/exports.js';
-import { showAiExportComparison } from '../ui/ai-debug.js';
-import { selectedAiInputMode } from '../ai/structured-input.js';
 import { castStore } from './cast-store.js';
 import { lineFromSum } from '../core/physics.js';
 import { decodePlateShare, initializePlateShare, updatePlateShare } from '../ui/plate-share.js';
 import { cx, cy, R, pos, arcPath, activateWxNode } from '../ui/basics.js';
 import { buildManualLinesUI, resetManualLines, validateManualLines, renderManualPreview, performManualCast } from '../ui/manual-cast.js';
-import { isLifespanQuestion, isSameQuestion, checkCastQuota, guardBeforeCast } from '../app/question.js';
+import { isSameQuestion, checkCastQuota, guardBeforeCast } from '../app/question.js';
 import { castInputFromEvent, performBackgroundCast, performCast, performQuickCast } from '../ui/physics-view.js';
 import { renderCastCalendarSummary, renderCastQuota, renderPlate, renderPlateFromCastData } from '../ui/casting-view.js';
-import { resetConversation, updateHistorySession } from '../app/conversation.js';
+import { resetConversation } from '../app/conversation.js';
 import { renderStats, renderHistory } from '../ui/history-view.js';
 import { bindFeedback } from '../ui/outcome-feedback.js';
 import { bindJournalBackup } from '../ui/journal-backup.js';
 import { tabButtons, switchTab } from '../ui/navigation.js';
 import { workbenchOpen, focusWorkbenchPlate } from '../ui/workbench.js';
-import { renderConversation, finishLiveFailure, withThinkingIndicator, renderLive, hidePromptExportBoxes, showStopBtn, hideStopBtn, showPromptOutput } from '../ui/ai-view.js';
-import { activeProvider, providerDisplayName, providerReady } from '../ai/provider.js';
+import { hidePromptExportBoxes } from '../ui/ai-view.js';
+import { activeProvider, providerReady } from '../ai/provider.js';
 import { syncSelects } from '../ui/selects.js';
 import { initializeProviderSettings, updateApiKeyStatus, refreshPriceOverridePlaceholders, fillPriceOverrideInputs, lockApiKeyInput, unlockApiKeyInput } from '../ui/settings.js';
 import { showToast, showConfirm, ONBOARD_KEY, updateOnboardFade, openOnboard, closeOnboard, bindSheet, bindSheetGrip } from '../ui/dialogs.js';
-import { bindCharCounter, copyTextToClipboard } from '../ui/helpers.js';
-import { svg, dayGanzhiSelect, dayLookupDateInput, castBtn, plateWrap, castModeToggle, systemCastPanel, manualCastPanel, manualCastBtn, onboardCloseBtn, helpFab, onboardScroll, questionInput, questionCharCounter, interpretBtn, aiStatus, aiResult, aiMeta, copyRow, copyResultBtn, copyAllBtn, clearResultBtn, promptBtn, promptOutputBox, promptOutputText, copyPromptBtn, closePromptBtn, promptExtraTools, promptExtraToggle, cleanupInputText, cleanupOutputText, cleanupRunBtn, cleanupCopyRow, copyCleanupBtn, followUpExportInput, followUpExportOutput, followUpExportBtn, followUpExportCopyRow, copyFollowUpExportBtn, followUpBox, followUpInput, followUpCharCounter, followUpBtn, followUpStatus, stopGenBtn, toggleSettingsBtn, aiSettings, apiKeyInput, saveKeyBtn, clearKeyBtn, styleSelect, customStyleWrap, customStyleInput, roleSelect, roleHint, customRoleWrap, customRoleInput, effortSelect, modelSelect, priceHit, priceMiss, priceOutput, savePriceOverrideBtn, resetPriceOverrideBtn, gotoAiTabBtn, historyList, clearHistoryBtn } from '../ui/dom.js';
-import { interpretWithProvider, followUpWithProvider } from '../ai/conversation-provider.js';
-import { formatCastDataForAI } from '../ai/formatter.js';
-import { resultUsageText } from '../ai/client.js';
-import { buildExportPromptText, buildExportFollowUpPromptText } from '../ai/prompt-builder.js';
-import { annotateShichen, annotateGanzhiDay, stripMarkdown } from '../ai/text.js';
-import { currentRoleLabel, currentRoleCustomSnapshot, currentReplyStyleLabel, currentStyleCustomSnapshot } from '../ai/preferences.js';
+import { bindCharCounter } from '../ui/helpers.js';
+import { svg, dayGanzhiSelect, dayLookupDateInput, castBtn, plateWrap, castModeToggle, systemCastPanel, manualCastPanel, manualCastBtn, onboardCloseBtn, helpFab, onboardScroll, questionInput, questionCharCounter, interpretBtn, aiStatus, promptBtn, followUpCharCounter, stopGenBtn, toggleSettingsBtn, aiSettings, apiKeyInput, saveKeyBtn, clearKeyBtn, styleSelect, customStyleWrap, customStyleInput, roleSelect, roleHint, customRoleWrap, customRoleInput, effortSelect, modelSelect, priceHit, priceMiss, priceOutput, savePriceOverrideBtn, resetPriceOverrideBtn, gotoAiTabBtn, historyList, clearHistoryBtn } from '../ui/dom.js';
 import { LS_KEY_CAST_LOG, configureQuotaNotifications, logCastEvent } from '../storage/cast-log.js';
-import { LS_KEY_HISTORY, loadHistory, saveHistory, appendHistory, LS_KEY_LIFETIME_STATS, clearLifetimeStats, buildHistoryCastSnapshot } from '../storage/history.js';
+import { LS_KEY_HISTORY, loadHistory, saveHistory, LS_KEY_LIFETIME_STATS, clearLifetimeStats } from '../storage/history.js';
 import { loadRoleChoice, saveRoleChoice, loadCustomRole, saveCustomRole, loadModelChoice, saveModelChoice, savePriceOverride, clearPriceOverride, loadApiKey, saveApiKey, clearApiKey, loadStyleChoice, saveStyleChoice, loadCustomStyle, saveCustomStyle, loadEffortChoice, saveEffortChoice } from '../storage/settings.js';
 import { configureStorageNotifications, safeGetItem, safeSetItem } from '../storage/local.js';
 import { state } from '../app/state.js';
@@ -254,12 +243,8 @@ castBtn.addEventListener('click', async (event)=>{
   manualCastBtn.disabled = true;
   interpretBtn.disabled = true;
   promptBtn.disabled = true;
-  // 摇卦动画结束时 renderPlate() 会调用 resetConversation() 把 currentConversation 置空；
-  // 如果这期间"追问"或"清空"还能点，追问请求返回时对着已被置空的 currentConversation
-  // 写数据会直接报错（追问那次问答白问、token 白扣），"清空"同理会跟这次摇卦互相打架，
-  // 所以这两个按钮也要在动画期间一并锁住。
-  followUpBtn.disabled = true;
-  clearResultBtn.disabled = true;
+  const readingLocks = ['readingFollowApi', 'readingFollowExport', 'readingClear', 'readingImport'].map(id => document.getElementById(id)).filter(Boolean);
+  readingLocks.forEach(node => { node.disabled = true; });
   try{
     const cast = castPace.value === 'quick' ? performQuickCast : performCast;
     await cast({ clearQuestionOnCommit: !!castStore.legacy }, event);
@@ -271,8 +256,7 @@ castBtn.addEventListener('click', async (event)=>{
     manualCastBtn.disabled = false;
     interpretBtn.disabled = false;
     promptBtn.disabled = false;
-    followUpBtn.disabled = false;
-    clearResultBtn.disabled = false;
+    readingLocks.forEach(node => { node.disabled = false; });
   }
 });
 buildManualLinesUI();
@@ -362,7 +346,7 @@ if(onboardScroll){
   window.addEventListener('resize', updateOnboardFade);
 }
 bindCharCounter(questionInput, questionCharCounter, 500);
-bindCharCounter(followUpInput, followUpCharCounter, 500);
+bindCharCounter(document.getElementById('readingFollow'), followUpCharCounter, 500);
 stopGenBtn.addEventListener('click', ()=>{
   if(state.activeAbortController){
     state.activeAbortController.abort();
@@ -594,7 +578,6 @@ window.addEventListener('storage', (e)=>{
 
 // Reset only the active workspace; history, settings and cast quota remain saved.
 initializeReading();
-const readingModeChoice = document.getElementById('readingMode');
 const readingQuestionStatus = document.getElementById('readingQuestionStatus');
 questionInput.addEventListener('input', () => {
   readingQuestionStatus.textContent = '';
@@ -614,18 +597,15 @@ function resetEntryDrafts() {
   workspaceResetNotice.textContent = '';
   hidePromptExportBoxes();
   state.lastExportCastText = null; state.lastExportQuestion = null;
-  for (const id of ['questionInput','followUpInput','readingFollow','readingPaste','readingPrompt','promptOutputText','cleanupInputText','cleanupOutputText','followUpExportInput','followUpExportOutput']) {
-    const input=document.getElementById(id);
-    if(input) { input.value=''; input.dispatchEvent(new Event('input')); }
+  for (const id of ['questionInput', 'readingFollow', 'readingPaste', 'readingPrompt']) {
+    const input = document.getElementById(id);
+    if (input) { input.value = ''; input.dispatchEvent(new Event('input')); }
   }
   resetManualLines();
-  plateWrap.innerHTML=emptyPlateMarkup;
+  plateWrap.innerHTML = emptyPlateMarkup;
   document.getElementById('coinLog').replaceChildren();
-  aiResult.textContent=''; aiMeta.textContent=''; aiStatus.textContent='';
-  copyRow.style.display='none';
-  document.getElementById('readingStatus').textContent='';
-  document.getElementById('readingComplete').checked=false;
-  readingModeChoice.value='structured'; readingModeChoice.dispatchEvent(new Event('change'));
+  aiStatus.textContent = '';
+  document.getElementById('readingStatus').textContent = '';
   syncSelects();
   window.updateCurrentCastStatus();
 }
@@ -661,172 +641,6 @@ customStyleInput.addEventListener('input', ()=>{
   saveCustomStyle(customStyleInput.value);
 });
 
-copyResultBtn.addEventListener('click', ()=>{
-  const turns = state.currentConversation?.turns || [];
-  const lastAnswer = [...turns].reverse().find(t => t.role === 'assistant');
-  const textToCopy = lastAnswer ? lastAnswer.text : aiResult.textContent;
-  copyTextToClipboard(textToCopy).then(()=>{
-    copyResultBtn.textContent = '已复制';
-    setTimeout(()=>{ copyResultBtn.textContent = '复制最新回复'; }, 1500);
-  }).catch(()=>{
-    showToast('自动复制没成功（可能是浏览器权限限制），请长按文字手动复制', 'error');
-  });
-});
-
-// ---- 复制全部对话：把首次解读 + 所有追问轮次按"问/答"顺序拼成一段文字一起复制，
-// 不再只有最后一条回复——追问多轮之后想整段留档/转发的场景就靠这个。 ----
-copyAllBtn.addEventListener('click', ()=>{
-  const turns = state.currentConversation?.turns || [];
-  const textToCopy = turns.length
-    ? turns.map(t => `${t.role === 'user' ? '问' : '答'}：${t.text}`).join('\n\n')
-    : aiResult.textContent;
-  copyTextToClipboard(textToCopy).then(()=>{
-    copyAllBtn.textContent = '已复制';
-    setTimeout(()=>{ copyAllBtn.textContent = '复制全部对话'; }, 1500);
-  }).catch(()=>{
-    showToast('自动复制没成功（可能是浏览器权限限制），请长按文字手动复制', 'error');
-  });
-});
-
-clearResultBtn.addEventListener('click', ()=>{
-  aiResult.textContent = '';
-  aiMeta.textContent = '';
-  copyRow.style.display = 'none';
-  resetConversation();
-  questionInput.value = ''; // 答案清空的同时把提问框也清掉，避免刷新后"问题还在、答案没了"的错觉
-  questionInput.dispatchEvent(new Event('input')); // 同步触发一次，让字数计数器跟着归零
-});
-
-copyPromptBtn.addEventListener('click', ()=>{
-  copyTextToClipboard(promptOutputText.value).then(()=>{
-    copyPromptBtn.textContent = '已复制';
-    setTimeout(()=>{ copyPromptBtn.textContent = '复制提示词'; }, 1500);
-  }).catch(()=>{
-    showToast('自动复制没成功（可能是浏览器权限限制），请长按文字手动复制', 'error');
-  });
-});
-
-closePromptBtn.addEventListener('click', ()=>{
-  promptOutputBox.style.display = 'none';
-  promptExtraTools.style.display = 'none';
-  promptExtraTools.classList.remove('open');
-});
-
-// 备用工具折叠入口：点一下展开/收起里面的"整理格式"和"生成追问提示词"，
-// 用法与页面里其它折叠区块（block-collapse / settings-group.collapsible）一致。
-bindDisclosure(promptExtraToggle, promptExtraTools.querySelector('.prompt-extra-body'), promptExtraTools, 'prompt-extra-content');
-const saveExternalReplyBtn = document.getElementById('saveExternalReplyBtn');
-function displayTextPrompt(question, historyId) {
-  hidePromptExportBoxes();
-  state.lastExportCastText = formatCastDataForAI(castStore.canonical);
-  state.lastExportQuestion = question;
-  state.lastExportHistoryId = historyId;
-  state.lastExportMode = 'legacy';
-  state.lastStructuredExportInput = null;
-  saveExternalReplyBtn.disabled = false;
-  saveExternalReplyBtn.textContent = '保存到卦簿';
-  showPromptOutput(buildExportPromptText(question, state.lastExportCastText));
-}
-
-document.getElementById('externalTextPromptBtn').addEventListener('click', () => {
-  const draft = firstExternalReadingDraft();
-  if (!draft) return;
-  clearReading();
-  displayTextPrompt(draft.question, draft.historyId);
-  copyPromptBtn.focus({preventScroll:true});
-});
-
-document.getElementById('pasteExternalReplyBtn').addEventListener('click', () => {
-  if (!promptExtraTools.classList.contains('open')) promptExtraToggle.querySelector('button').click();
-  requestAnimationFrame(() => cleanupInputText.focus());
-});
-
-saveExternalReplyBtn.addEventListener('click', () => {
-  const reply = cleanupInputText.value.trim();
-  if (!reply) {
-    showToast('请先贴入外部 AI 回复。');
-    cleanupInputText.focus();
-    return;
-  }
-  const records = loadHistory();
-  const index = records.findIndex(record => record.id === state.lastExportHistoryId);
-  const ts = Date.now();
-  const record = records[index] ?? {
-    id:state.lastExportHistoryId, ts, question:state.lastExportQuestion,
-    cast:buildHistoryCastSnapshot(castStore.canonical),
-  };
-  const saved = {...record, type:'ai', readingMode:'legacy', externalOnly:true, turns:[
-    {role:'user', text:record.question, ts:record.ts},
-    {role:'assistant', text:reply, ts},
-  ]};
-  if (index === -1) records.push(saved);
-  else records[index] = saved;
-  if (!saveHistory(records)) { showToast('未能存入卦簿，请复制原文留存。', 'error'); return; }
-  saveExternalReplyBtn.textContent = '已存入卦簿';
-  saveExternalReplyBtn.disabled = true;
-  renderStats();
-  renderHistory();
-  showToast('外部文字回复已保存。', 'success');
-});
-
-// ---- 贴回矫正：把对方AI回复原文本地跑一遍 stripMarkdown + annotateShichen + annotateGanzhiDay，
-// 不发任何网络请求，纯字符串处理，复用"AI 解读"清洗回复用的同一套函数，保证
-// 两条路径最终展示给用户的格式风格一致（干支日换算成具体日期也在这一步一并做掉）。 ----
-cleanupRunBtn.addEventListener('click', ()=>{
-  const raw = cleanupInputText.value;
-  if(!raw.trim()){
-    showToast('先把对方AI的回复粘贴进来', 'error');
-    return;
-  }
-  cleanupOutputText.value = annotateGanzhiDay(annotateShichen(stripMarkdown(raw)));
-  cleanupOutputText.style.display = 'block';
-  cleanupCopyRow.style.display = 'flex';
-});
-
-copyCleanupBtn.addEventListener('click', ()=>{
-  copyTextToClipboard(cleanupOutputText.value).then(()=>{
-    copyCleanupBtn.textContent = '已复制';
-    setTimeout(()=>{ copyCleanupBtn.textContent = '复制整理结果'; }, 1500);
-  }).catch(()=>{
-    showToast('自动复制没成功（可能是浏览器权限限制），请长按文字手动复制', 'error');
-  });
-});
-
-// ---- 生成追问提示词：优先用"贴回矫正"清洗后的结果当作"上一轮回复"，没清洗过就退回用原始粘贴内容，
-// 都没有就提示用户先去上面贴一次。lastExportCastText/lastExportQuestion 由 promptBtn 那次点击时记下。 ----
-followUpExportBtn.addEventListener('click', ()=>{
-  const followUpText = followUpExportInput.value.trim();
-  if(!followUpText){
-    showToast('先写一下这次想追问的内容', 'error');
-    return;
-  }
-  const priorAnswerText = (cleanupOutputText.value || cleanupInputText.value || '').trim();
-  if(!priorAnswerText){
-    showToast('先把对方AI上一轮的回复粘贴到上面"整理格式"里', 'error');
-    return;
-  }
-  if(!state.lastExportCastText || !state.lastExportQuestion){
-    showToast('请先点一次"输出提示词"生成初次提示词', 'error');
-    return;
-  }
-  followUpExportOutput.value = state.lastExportMode === 'rules'
-    ? buildRulesExportPrompt(state.lastRulesExportInput, priorAnswerText, followUpText)
-    : state.lastExportMode === 'structured'
-    ? buildStructuredExportPrompt(state.lastStructuredExportInput, priorAnswerText, followUpText)
-    : buildExportFollowUpPromptText(state.lastExportQuestion, state.lastExportCastText, priorAnswerText, followUpText);
-  followUpExportOutput.style.display = 'block';
-  followUpExportCopyRow.style.display = 'flex';
-});
-
-copyFollowUpExportBtn.addEventListener('click', ()=>{
-  copyTextToClipboard(followUpExportOutput.value).then(()=>{
-    copyFollowUpExportBtn.textContent = '已复制';
-    setTimeout(()=>{ copyFollowUpExportBtn.textContent = '复制追问提示词'; }, 1500);
-  }).catch(()=>{
-    showToast('自动复制没成功（可能是浏览器权限限制），请长按文字手动复制', 'error');
-  });
-});
-
 function readQuestionForReading() {
   const question = questionInput.value.trim();
   if (!question) {
@@ -835,14 +649,10 @@ function readQuestionForReading() {
     questionInput.focus();
     return null;
   }
-  if(!readingSelected()&&isLifespanQuestion(question)){
-    showToast('传统上卦师不轻断生死寿数，这类问题这里不会生成解读——如果是身体或者情绪上的真实担忧，更建议找医生或者信得过的人聊聊', 'error', 6000);
-    return null;
-  }
   return question;
 }
 
-interpretBtn.addEventListener('click', async (event)=>{
+interpretBtn.addEventListener('click', async (event) => {
   if (isOffline()) { aiStatus.textContent = offlineMessage; return; }
   const question = readQuestionForReading();
   if (!question) return;
@@ -853,167 +663,62 @@ interpretBtn.addEventListener('click', async (event)=>{
   }
   const physicalInput = castInputFromEvent(event);
 
-  let backgroundSearch=null;
-  try{if(readingSelected())backgroundSearch=selectedBackground(question);}catch(e){showToast(e.message,'error');return;}
+  let backgroundSearch = null;
+  try { backgroundSearch = selectedBackground(question); } catch (e) { showToast(e.message, 'error'); return; }
   interpretBtn.disabled = true;
-  // 解读进行中锁住两个摇卦入口，防止中途换卦导致"旧卦的解读显示在新卦下面"的错位
   castBtn.disabled = true;
   manualCastBtn.disabled = true;
-  // 同时锁住"清空回复"：这里马上要调用 resetConversation()，如果解读请求跑到一半用户又点了
-  // 清空（其实这时候清不清效果一样），问题不大；但真正要防的是反过来的顺序——如果不锁，用户
-  // 能在下面 DeepSeek 请求流式返回期间点"清空回复"，那次清空会把 currentConversation 置空，
-  // 等请求结束回来准备写回结果时可能就对着一个已经被清空的对象操作，体验很怪。统一锁住最省心。
-  clearResultBtn.disabled = true;
-  // "AI 解读"这里马上会调用 resetConversation()，把 currentConversation 置空；如果这期间
-  // "追问"还能点，追问请求返回时对着已被置空的 currentConversation 写数据会直接报错
-  // （那次追问白问、token 照样扣但结果丢了），所以追问按钮也要在这整个流程期间锁住。
-  followUpBtn.disabled = true;
-  aiResult.textContent = '';
-  aiMeta.textContent = '';
-  copyRow.style.display = 'none';
-  // 点"AI 解读"意味着开始一次新的解卦会话（换问题、重新起卦、或者对同一卦重新生成都算），
-  // 之前如果有追问上下文，这里清掉，避免新一卦的解读里混进上一卦追问的对话历史。
   resetConversation();
-  // 切到"AI 解读"这条路径，就把"输出提示词"那一屏（主提示词/贴回矫正/追问提示词）收起来，
-  // 避免两条路径的结果区同屏叠着分不清该看哪个；卦是否真的换了由下面的重摇逻辑决定，
-  // 真重摇了会经 performCast→renderPlate 把 lastExportCastText/lastExportQuestion 一并作废。
   hidePromptExportBoxes();
 
-  try{
-    // 如果已经摇过一卦、但摇的时候问题框还是空的（先摇卦、后写问题的顺序），
-    // 就把当前问题"认领"给这一卦——这卦就是为这个问题摇的，不重摇、不多扣次数。
-    // 只认领 10 分钟内摇的卦：放太久的空问题旧卦（比如页面开着忘了）不认领，直接重摇新卦。
+  try {
     const ADOPT_WINDOW_MS = 10 * 60 * 1000;
-    if(castStore.legacy && !(castStore.question || '').trim()
-       && (castStore.canonical.meta.source === 'shared' || Date.now() - (castStore.time || 0) <= ADOPT_WINDOW_MS)){
+    if (castStore.legacy && !(castStore.question || '').trim()
+       && (castStore.canonical.meta.source === 'shared' || Date.now() - (castStore.time || 0) <= ADOPT_WINDOW_MS)) {
       castStore.question = question;
     }
-    // 判断是否要重新起卦：要么根本没摇过卦，要么问题跟上次摇卦时不一样——
-    // 但"字面不一样"不代表真的是另一件事（可能只是同一件事换个说法/继续追问），
-    // 所以这里不再静默自动重摇，改成弹窗让用户自己确认。
     const questionChanged = !!castStore.legacy && !isSameQuestion(question, castStore.question || '');
-    let shouldRecast = !castStore.legacy; // 压根没摇过卦，必须起一卦，不用问
+    let shouldRecast = !castStore.legacy;
 
-    if(castStore.legacy && questionChanged){
+    if (castStore.legacy && questionChanged) {
       const userSaysNewEvent = await showConfirm(
         `这次问题和上一卦提问的文字不完全一样：\n\n上一卦问的：${castStore.question}\n这次写的：${question}\n\n是同一件事换个说法/继续追问，还是确实换了件不相关的新事？`,
         { title: '是同一件事，还是换新事了？', okText: '换新事了，重摇', cancelText: '同一件事，不重摇' }
       );
-      if(userSaysNewEvent){
+      if (userSaysNewEvent) {
         shouldRecast = true;
-      }else{
-        // 用户确认还是同一件事：把这次的说法记成"这一卦对应的问题"，
-        // 免得下次又换个说法问，还得再弹一次确认。
+      } else {
         castStore.question = question;
         showToast('沿用上一卦解读', 'info');
       }
     }
 
-    if(shouldRecast){
-
-      // 这里如果 castStore.legacy 还在，说明能走到这一步是因为上面 questionChanged 分支里
-      // 用户已经在"是同一件事，还是换新事了？"那个确认框里点过"换新事了，重摇"——
-      // 已经问过一遍了，传 skipCastConfirm 避免 guardBeforeCast() 里再弹一次重复的确认框。
-      if(!(await guardBeforeCast({ skipCastConfirm: true, background: true }))){
+    if (shouldRecast) {
+      if (!(await guardBeforeCast({ skipCastConfirm: true, background: true }))) {
         interpretBtn.disabled = false;
         return;
       }
       aiStatus.textContent = '正在后台起卦…';
-      await performBackgroundCast(physicalInput, (done,total)=>{ aiStatus.textContent = `正在后台起卦 · ${done}/${total} 爻`; });
-      castBtn.disabled = true; // performCast 结束会解锁摇卦按钮，这里重新锁住直到本次解读完成
+      await performBackgroundCast(physicalInput, (done, total) => { aiStatus.textContent = `正在后台起卦 · ${done}/${total} 爻`; });
+      castBtn.disabled = true;
     }
 
-    if (readingSelected()) {
-      aiStatus.textContent = '正在准备解读…';
-      await startReading(castStore.canonical, 'api', {backgroundSearch});
-      aiStatus.textContent = '';
-      return;
-    }
-    aiStatus.textContent = `正在调用 ${providerDisplayName(activeProvider())} 生成解卦回复…`;
-    const structuredCast = selectedAiInputMode() === 'structured' ? castStore.canonical : null;
-    const castText = structuredCast ? null : formatCastDataForAI(castStore.canonical);
-    // 这条历史记录id必须在调用 interpretWithDeepSeek 之前就生成好：interpretWithDeepSeek 内部
-    // 拿到回复后会立刻调用一次 saveActiveConversation()，把 sessionId 存进"当前会话"缓存里；
-    // 如果这里不提前赋值，那次保存用的还是 resetConversation() 刚清成的 null，
-    // 等回复结束回到这里才把 currentHistorySessionId 换成真正的新id——这中间就产生了错位：
-    // localStorage 里"当前会话"记的 sessionId 还是旧的 null，可后面 appendHistory() 建的
-    // 历史记录用的却是新id。这时候如果刷新/关闭页面，恢复出来的 currentHistorySessionId 就是
-    // null，后续追问会拿着这个 null 去 updateHistorySession() 找记录，永远找不到匹配项，
-    // 追问内容就悄悄没能存进历史（且不会报错提示），历史记录里就只剩最初那一问一答，
-    // 后面继续追问的内容全部看不到。
-    state.currentHistorySessionId = Date.now();
-    const controller = new AbortController();
-    state.activeAbortController = controller;
-    stopGenBtn.disabled = false;
-    showStopBtn();
-    const thinking = withThinkingIndicator(question, (delta, fullSoFar)=>{
-      renderLive(question, fullSoFar);
-    });
-    let result;
-    const requestConfig = {roleLabel: currentRoleLabel(), styleLabel: currentReplyStyleLabel(),
-      roleCustomText: currentRoleCustomSnapshot(), styleCustomText: currentStyleCustomSnapshot()};
-    try{
-      result = await interpretWithProvider(question, castText, thinking.onDelta, controller.signal, structuredCast, selectedRulesMode());
-    }finally{
-      thinking.stop(); // 保底：万一中途出错/被中断，没等到第一个delta，也要把跳秒计时器停掉
-      state.activeAbortController = null;
-      hideStopBtn();
-    }
-    renderConversation();
-    aiMeta.textContent = resultUsageText(result);
-    copyRow.style.display = 'flex';
-    followUpBox.style.display = 'flex';
-
-    // 一次摇卦对应一条历史"会话"记录：这里建条，用的是前面已经提前生成好的
-    // currentHistorySessionId（跟 saveActiveConversation 里存的 sessionId 是同一个值），
-    // 后面每次追问都更新同一条，而不是每问一句就在历史列表里新开一条互不相干的记录。
-    // 这一步单独包一层try/catch：此时AI回复其实已经拿到、也已经渲染出来了，
-    // 写历史记录失败（比如某些浏览器隐私模式禁用了localStorage、或者存储配额满了）
-    // 不该把下面"完成"的状态和提示覆盖成报错，让用户误以为这次白问了、回去重新问一遍。
-    try{
-      appendHistory({
-        id: state.currentHistorySessionId,
-        ts: state.currentHistorySessionId,
-        type: 'ai',
-        question,
-        cast: buildHistoryCastSnapshot(castStore.canonical),
-        turns: state.currentConversation.turns.slice(),
-        totalTokens: state.currentConversation.cumTokens,
-        costYuan: state.currentConversation.cumCost,
-        ...(state.currentConversation.provider ? { provider: state.currentConversation.provider } : {}),
-        isPeak: result.isPeak,
-        ...requestConfig,
-      });
-      renderStats();
-      if(historyPanel.classList.contains('open')) renderHistory();
-    }catch(histErr){
-      showToast('回复已经生成，但这条没能存进历史记录（' + (histErr.message || '本地存储异常') + '）', 'error', 5000);
-    }
-    aiStatus.textContent = result.interrupted ? (isOffline() ? offlineMessage : '解读未完整结束') : '完成';
-    showToast(result.interrupted?'解读未完整结束，已保留收到的内容':'解读完成', result.interrupted?'info':'success');
-  }catch(e){
+    aiStatus.textContent = '正在准备解读…';
+    await startReading(castStore.canonical, 'api', { backgroundSearch });
+    aiStatus.textContent = '';
+  } catch (e) {
     const msg = isOffline() ? offlineMessage : e.message || '出错了，再试一次';
     aiStatus.textContent = msg;
-    if (!finishLiveFailure()) showToast(msg, 'error', 5000);
-  }finally{
+    showToast(msg, 'error', 5000);
+  } finally {
     interpretBtn.disabled = false;
     castBtn.disabled = false;
     manualCastBtn.disabled = false;
-    clearResultBtn.disabled = false;
-    followUpBtn.disabled = false;
   }
 });
 
-// ---- "输出提示词"主流程：和"AI 解读"共用同一套"要不要重新起卦"的判断逻辑
-// （问题认领10分钟时效 / 问题变了要不要重摇的确认弹窗 / 手动模式下的提示），
-// 这几步特意按interpretBtn那边的写法原样再写一遍、不做抽取合并，避免为了复用而牵动
-// 已经跑通的interpretBtn主流程。区别只在最后一步：不调用DeepSeek、不计费、不写历史，
-// 而是把 buildSystemPrompt + 排盘数据 + 问题 拼成文本，直接显示出来给用户复制。
-// 开头会顺手把 interpretBtn 也锁住，防止"AI解读"和"输出提示词"这两个入口同时抢同一个
-// castStore.legacy / 摇卦次数配额；反过来 interpretBtn 点击时也会顺带锁住摇卦按钮，
-// 这里额外检查 interpretBtn.disabled，防止"AI解读"正在跑的时候被"输出提示词"插队。
-promptBtn.addEventListener('click', async (event)=>{
-  if(interpretBtn.disabled){
+promptBtn.addEventListener('click', async (event) => {
+  if (interpretBtn.disabled) {
     showToast('"AI 解读"正在进行中，请稍等它结束', 'error');
     return;
   }
@@ -1021,198 +726,52 @@ promptBtn.addEventListener('click', async (event)=>{
   if (!question) return;
   const physicalInput = castInputFromEvent(event);
 
-  let backgroundSearch=null;
-  try{if(readingSelected())backgroundSearch=selectedBackground(question);}catch(e){showToast(e.message,'error');return;}
+  let backgroundSearch = null;
+  try { backgroundSearch = selectedBackground(question); } catch (e) { showToast(e.message, 'error'); return; }
   promptBtn.disabled = true;
   interpretBtn.disabled = true;
   castBtn.disabled = true;
   manualCastBtn.disabled = true;
-  // 这条路径如果判断需要重新起卦，内部会走到跟"摇卦"按钮一样的 performCast()，
-  // 同样会把 currentConversation 置空；"清空"按钮同理会跟这里的流程互相打架，
-  // 所以追问和清空这两个按钮也要在这整个流程期间锁住，理由与"摇卦"按钮那边一致。
-  followUpBtn.disabled = true;
-  clearResultBtn.disabled = true;
-  // 切到"输出提示词"这条路径，同样把"AI 解读"那边的结果区收起来（不清空 aiResult 文本本身，
-  // 只收起复制/追问这两排按钮），避免两条路径的结果区同屏叠着。
-  copyRow.style.display = 'none';
-  followUpBox.style.display = 'none';
 
-  try{
+  try {
     const ADOPT_WINDOW_MS = 10 * 60 * 1000;
-    if(castStore.legacy && !(castStore.question || '').trim()
-       && (castStore.canonical.meta.source === 'shared' || Date.now() - (castStore.time || 0) <= ADOPT_WINDOW_MS)){
+    if (castStore.legacy && !(castStore.question || '').trim()
+       && (castStore.canonical.meta.source === 'shared' || Date.now() - (castStore.time || 0) <= ADOPT_WINDOW_MS)) {
       castStore.question = question;
     }
     const questionChanged = !!castStore.legacy && !isSameQuestion(question, castStore.question || '');
     let shouldRecast = !castStore.legacy;
 
-    if(castStore.legacy && questionChanged){
+    if (castStore.legacy && questionChanged) {
       const userSaysNewEvent = await showConfirm(
         `这次问题和上一卦提问的文字不完全一样：\n\n上一卦问的：${castStore.question}\n这次写的：${question}\n\n是同一件事换个说法/继续追问，还是确实换了件不相关的新事？`,
         { title: '是同一件事，还是换新事了？', okText: '换新事了，重摇', cancelText: '同一件事，不重摇' }
       );
-      if(userSaysNewEvent){
+      if (userSaysNewEvent) {
         shouldRecast = true;
-      }else{
+      } else {
         castStore.question = question;
         showToast('沿用上一卦排盘生成提示词');
       }
     }
 
-    if(shouldRecast){
-
-      // 同上（interpretBtn 那边一致）：能走到这一步说明 questionChanged 分支里用户已经确认过
-      // "换新事了，重摇"，这里跳过 guardBeforeCast() 里那次会重复的确认框。
-      if(!(await guardBeforeCast({ skipCastConfirm: true, background: true }))){
+    if (shouldRecast) {
+      if (!(await guardBeforeCast({ skipCastConfirm: true, background: true }))) {
         return;
       }
       aiStatus.textContent = '正在后台起卦…';
-      await performBackgroundCast(physicalInput, (done,total)=>{ aiStatus.textContent = `正在后台起卦 · ${done}/${total} 爻`; });
+      await performBackgroundCast(physicalInput, (done, total) => { aiStatus.textContent = `正在后台起卦 · ${done}/${total} 爻`; });
     }
 
-    if (readingSelected()) {
-      await startReading(castStore.canonical, 'external', {backgroundSearch});
-      aiStatus.textContent = '';
-      return;
-    }
-    clearReading();
-    const historyId = Date.now();
-    displayTextPrompt(question, historyId);
-    if (new URLSearchParams(location.search).get('debug') === '1') {
-      if (question !== castStore.canonical.question.text) throw new Error('实验导出问题与卦盘不一致');
-      showAiExportComparison(buildPairedPromptExports(castStore.canonical), selectedAiInputMode());
-      const rulesMode = selectedRulesMode();
-      if (rulesMode !== null) showRulesExportComparison(buildRulesPair(castStore.canonical), rulesMode);
-    }
-    aiStatus.textContent = '提示词已生成';
-    showToast('提示词已生成，复制后可以粘贴去其他AI软件解卦', 'success');
-
-    // "输出提示词"这条路径之前不写历史，导致这里生成过的卦在"历史记录"里完全找不到。
-    // 这里补一条记录，但只存问题+这一卦的关键排盘信息（跟"AI 解读"共用同一个快照函数），
-    // 不把 buildExportPromptText() 拼出来的那一整段人设/规则长文本存进去。
-    // 同理单独包一层try/catch：提示词此时已经生成并展示给用户了，写历史失败不该
-    // 被外层catch误报成"生成提示词时出错了"，那会让人误以为上面显示的提示词也不作数。
-    try{
-      appendHistory({
-        id: historyId,
-        ts: historyId,
-        type: 'prompt',
-        question,
-        cast: buildHistoryCastSnapshot(castStore.canonical),
-        roleLabel: currentRoleLabel(),
-        styleLabel: currentReplyStyleLabel(),
-        roleCustomText: currentRoleCustomSnapshot(),
-        styleCustomText: currentStyleCustomSnapshot(),
-      });
-      renderStats();
-      if(historyPanel.classList.contains('open')) renderHistory();
-    }catch(histErr){
-      showToast('提示词已生成，但这条没能存进历史记录（' + (histErr.message || '本地存储异常') + '）', 'error', 5000);
-    }
-  }catch(e){
+    await startReading(castStore.canonical, 'external', { backgroundSearch });
+    aiStatus.textContent = '';
+  } catch (e) {
     showToast(e.message || '生成提示词时出错了，再试一次', 'error', 5000);
-  }finally{
+  } finally {
     promptBtn.disabled = false;
     interpretBtn.disabled = false;
     castBtn.disabled = false;
     manualCastBtn.disabled = false;
-    followUpBtn.disabled = false;
-    clearResultBtn.disabled = false;
-  }
-});
-
-followUpBtn.addEventListener('click', async ()=>{
-  if (isOffline()) { followUpStatus.textContent = offlineMessage; return; }
-  const followUpText = followUpInput.value.trim();
-  if(!followUpText){
-    showToast('先写一下想追问的内容', 'error');
-    return;
-  }
-  if(isLifespanQuestion(followUpText)){
-    showToast('传统上卦师不轻断生死寿数，这类问题这里不会生成解读——如果是身体或者情绪上的真实担忧，更建议找医生或者信得过的人聊聊', 'error', 6000);
-    return;
-  }
-  if(!state.currentConversation){
-    showToast('还没有可以追问的解读，先点一次"AI 解读"', 'error');
-    return;
-  }
-  const provider = activeProvider();
-  if(!providerReady(provider)){
-    openSettings(followUpBtn);
-    showToast('请先在设置中完成当前接口配置。', 'error');
-    return;
-  }
-
-  followUpBtn.disabled = true;
-  interpretBtn.disabled = true; // 追问期间也锁住"AI 解读"，避免同时起两个请求把 currentConversation 弄乱
-  // "输出提示词"内部会检查 interpretBtn.disabled 来判断能不能执行，锁住 interpretBtn 已经能
-  // 功能上挡住它；这里再顺手把它也显式禁用，避免按钮看着能点、点了却只弹出一句
-  // "AI 解读正在进行中"（其实是追问在进行中）这种文案对不上的体验。
-  promptBtn.disabled = true;
-  // 追问期间同样要锁住摇卦入口：这两个按钮之前一直没被追问锁住，用户能在追问的流式请求还没
-  // 返回时就点"摇卦"，performCast→renderPlate 里的 resetConversation() 会把 currentConversation
-  // 提前置空，等追问请求回来 followUpWithDeepSeek 里再往 currentConversation.messages 写东西时
-  // 就是对着 null 操作，直接报错，这次回答也白白问了（token 照样扣，结果却丢了）。
-  castBtn.disabled = true;
-  manualCastBtn.disabled = true;
-  // "清空回复"同理会调 resetConversation()，追问期间也先锁住，等这轮追问完整结束再放开。
-  clearResultBtn.disabled = true;
-  followUpStatus.textContent = `正在通过 ${providerDisplayName(provider)} 追问…`;
-
-  try{
-    // 追问的实时预览要接在"已经落定的对话"后面，renderLive/renderThinking内部本来就会先铺settled turns，
-    // 但此时followUpWithDeepSeek还没把这轮user文本push进turns，所以这里传的questionText就是followUpText本身。
-    const controller = new AbortController();
-    state.activeAbortController = controller;
-    stopGenBtn.disabled = false;
-    showStopBtn();
-    const thinking = withThinkingIndicator(followUpText, (delta, fullSoFar)=>{
-      renderLive(followUpText, fullSoFar);
-    });
-    let result;
-    try{
-      result = await followUpWithProvider(followUpText, thinking.onDelta, controller.signal);
-    }finally{
-      thinking.stop();
-      state.activeAbortController = null;
-      hideStopBtn();
-    }
-    followUpInput.value = '';
-    followUpInput.dispatchEvent(new Event('input')); // 同步触发一次，让字数计数器跟着归零
-    renderConversation();
-    aiMeta.textContent = resultUsageText(result);
-    followUpStatus.textContent = result.interrupted ? (result.interruptReason === 'user' ? '已停止' : result.interruptReason === 'limit' ? '达到长度上限' : '网络中断') : '完成';
-
-    // 更新同一条历史会话记录（用首次解读时记住的sessionId去找），把新的这两轮追加进turns里；
-    // 找不到就说明历史被清空过，直接放弃写回，不强行拼一条新的。
-    // 同上，单独包一层try/catch：追问的回复此时已经拿到并渲染出来、followUpStatus也已经
-    // 设成"完成"了，写历史失败不该被外层catch覆盖成报错状态。
-    try{
-      const updated = updateHistorySession(state.currentHistorySessionId, {
-        turns: state.currentConversation.turns.slice(),
-        totalTokens: state.currentConversation.cumTokens,
-        costYuan: state.currentConversation.cumCost,
-        ...(state.currentConversation.provider ? { provider: state.currentConversation.provider } : {}),
-        isPeak: result.isPeak,
-      });
-      if(updated){
-        renderStats();
-        if(historyPanel.classList.contains('open')) renderHistory();
-      }
-    }catch(histErr){
-      showToast('追问回复已经生成，但这条没能存进历史记录（' + (histErr.message || '本地存储异常') + '）', 'error', 5000);
-    }
-  }catch(e){
-    const msg = isOffline() ? offlineMessage : e.message || '出错了，再试一次';
-    followUpStatus.textContent = msg;
-    if (!finishLiveFailure()) showToast(msg, 'error', 5000);
-  }finally{
-    followUpBtn.disabled = false;
-    interpretBtn.disabled = false;
-    castBtn.disabled = false;
-    manualCastBtn.disabled = false;
-    clearResultBtn.disabled = false;
-    promptBtn.disabled = false;
   }
 });
 }

@@ -152,10 +152,9 @@ async function offlineFlow(browser, engine, fixture) {
     await page.locator('#guide .disclosure-trigger').first().click();
     await selectAppPanel(page, 'ai');
     await button(page, 'questionInput').fill('离线时可以如何整理这个计划？');
-    await button(page, 'readingMode').selectOption('legacy');
     await button(page, 'promptBtn').click();
-    await button(page, 'promptOutputText').waitFor();
-    assert.match(await button(page, 'promptOutputText').inputValue(), /离线时可以如何整理这个计划/);
+    await button(page, 'readingPrompt').waitFor();
+    assert.match(await button(page, 'readingPrompt').inputValue(), /离线时可以如何整理这个计划/);
     const beforeAi = await page.evaluate(key => localStorage.getItem(key), castLog);
 
     await button(page, 'openJournalBtn').click();
@@ -178,7 +177,6 @@ async function offlineFlow(browser, engine, fixture) {
     await button(page, 'interpretBtn').click();
     await expectText(page, 'aiStatus', '当前离线');
     await page.screenshot({path: `${output}/${engine}-390-dark-offline-ai.png`});
-    await button(page, 'readingMode').selectOption('structured');
     await button(page, 'bgSwitch').click();
     await button(page, 'backgroundSearchBtn').click();
     await expectText(page, 'backgroundStatus', '当前离线');
@@ -197,9 +195,8 @@ async function offlineFlow(browser, engine, fixture) {
     await button(page, 'saveProviderBtn').click();
     await expectText(page, 'providerFeedback', '接口已保存');
     await button(page, 'closeSettingsBtn').click();
-    await button(page, 'readingMode').selectOption('legacy');
     await button(page, 'interpretBtn').click();
-    await expectText(page, 'aiResult', '流式尾段');
+    await expectText(page, 'readingTurns', '流式尾段');
     assert(requests.some(request => request.path.endsWith('/models') && request.method === 'GET'));
     assert(requests.some(request => request.path.endsWith('/chat/completions') && request.method === 'POST'));
     assert(await page.evaluate(async () => (await caches.keys()).length === 1 &&

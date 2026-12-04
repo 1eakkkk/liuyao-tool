@@ -152,7 +152,7 @@ export function initializeExperience() {
   const updateThemeColor=()=>{themeColor.content=getComputedStyle(document.documentElement).getPropertyValue('--bg-canvas').trim();};
   new MutationObserver(updateThemeColor).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});updateThemeColor();
 
-  const labels={promptOutputText:'生成的提示词',cleanupInputText:'要整理的外部 AI 回复',cleanupOutputText:'整理后的回复',followUpExportInput:'要导出的追问',followUpExportOutput:'生成的追问提示词',followUpInput:'继续追问同一件事'};
+  const labels={readingPrompt:'生成的提示词',readingPaste:'要整理的外部 AI 回复',readingFollow:'继续追问同一件事'};
   for (const [id,label] of Object.entries(labels)) document.getElementById(id)?.setAttribute('aria-label',label);
   initializeWorkbench();
 }

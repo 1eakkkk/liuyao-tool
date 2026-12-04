@@ -86,12 +86,11 @@ try {
       assert.equal(await page.evaluate(()=>localStorage.getItem('liuyao_structured_reading_v1')),null);
       await page.locator('[data-tab="ai"]').click();
       await page.locator('#questionInput').fill('请给两项建议，关于学习计划，不预测。');
-      await page.locator('#readingMode').selectOption('structured');
       await page.locator('#promptBtn').click();
       await page.locator('#readingPrompt').waitFor();
       assert(await page.locator('#confirmOverlay').isHidden(),'Fresh cast does not repeat the changed-question confirmation');
-      assert(/700\s*–\s*800\s*字/.test(await page.locator('#readingPrompt').inputValue()),'Deep response preference must be included in the exported prompt');
-      assert(await page.locator('#roleSelect').isDisabled()); assert(await page.locator('#effortSelect').isDisabled());
+      assert(/700\s*[-–]\s*800\s*字/.test(await page.locator('#readingPrompt').inputValue()),'Deep response preference must be included in the exported prompt');
+      assert(!(await page.locator('#roleSelect').isDisabled())); assert(!(await page.locator('#effortSelect').isDisabled()));
       assert(!(await page.locator('#styleSelect').isDisabled()));
       await page.locator('[data-tab=caster]').click();
       await selectCastingMode(page,'quick');

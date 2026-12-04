@@ -167,7 +167,6 @@ async function verifySharedPlate(browser, base, engine) {
     assert(!sharedPrompt.includes(question));
     await receiver.locator('#gotoAiTabBtn').click();
     await receiver.locator('#questionInput').fill('只观察卦盘');
-    await receiver.locator('#readingMode').selectOption('structured');
     await receiver.locator('#promptBtn').click();
     await receiver.locator('#readingPrompt').waitFor();
     assert.equal(await receiver.evaluate(() => localStorage.getItem('liuyao_cast_log')), '[1000,2000,3000]');
@@ -235,8 +234,6 @@ try {for(const engine of browserEngines()) {
   assert.equal(await page.locator('.header-tools #helpFab').count(),1);
   if(width<=740){await page.locator('.learning-menu > summary').click();assert(await page.locator('#openHelpMenuBtn').isVisible());await page.keyboard.press('Escape');}
   await page.locator('[data-tab=ai]').click();
-  assert.equal(await page.locator('#readingMode').inputValue(),'structured');
-  assert(await page.locator('#readModeTabs').isHidden());
   assert(await page.locator('#interpretBtn').isVisible());
   for (const id of ['interpretBtn', 'promptBtn']) {
     await page.locator('#'+id).click();
@@ -258,26 +255,21 @@ try {for(const engine of browserEngines()) {
     await page.locator('#readingPrompt').waitFor({timeout:90_000});
     assert(await page.locator('#aiSettings').isHidden());
     assert.equal(await page.locator('#plateWrap table').count(), 1);
-    await page.locator('#externalTextPromptBtn').click();
-    await page.locator('#promptOutputText').waitFor();
-    await page.locator('#pasteExternalReplyBtn').click();
-    await page.waitForFunction(() => document.activeElement?.id === 'cleanupInputText');
     const text = '先做一个短期可验收的小版本。';
-    await page.locator('#cleanupInputText').fill(text);
-    await page.locator('#saveExternalReplyBtn').click();
+    await page.locator('#readingPaste').fill(text);
+    await page.locator('#readingImport').click();
     await page.locator('#openJournalBtn').click();
     const saved = page.locator('.history-item');
     assert.equal(await saved.count(), 1);
-    assert.match(await saved.locator('.history-item-meta').textContent(), /外部 AI 回复 · 未核对/);
+    assert.match(await saved.locator('.history-item-meta').textContent(), /外部 AI 回复/);
     await saved.locator('.history-item-head').click();
     assert((await saved.locator('.history-turn-assistant').textContent()).includes(text));
     await page.locator('#closeJournalBtn').click();
     await page.locator('#journalDialog').waitFor({state:'hidden'});
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('liuyao_cast_log')).length), 1);
   }
-  await page.locator('#readingMode').selectOption('legacy');await page.reload();
+  await page.reload();
   await page.locator('[data-tab=ai]').click();assert.equal(await page.locator('#questionInput').inputValue(),'');
-  assert.equal(await page.locator('#readingMode').inputValue(),'structured');
   await page.locator('#questionInput').fill('返回时清空');await page.goto('about:blank');await page.goBack();
   await page.locator('[data-tab=ai]').click();assert.equal(await page.locator('#questionInput').inputValue(),'');
   await page.locator('[data-tab=caster]').click();await selectCastingMode(page,'manual');
@@ -315,9 +307,8 @@ try {for(const engine of browserEngines()) {
   await page.locator('[data-tab=ai]').click();
   assert.equal(await page.locator('#currentCastSummary').textContent(), `本卦 ${primary} → 变卦 ${changed}`);
   await page.locator('#questionInput').fill('刷新前的问题');
-  await page.locator('#readingMode').selectOption('legacy');
   await page.locator('#promptBtn').click();
-  assert((await page.locator('#promptOutputText').inputValue()).length>100);
+  assert((await page.locator('#readingPrompt').inputValue()).length>100);
   const historyBefore = await page.evaluate(()=>localStorage.getItem('liuyao_interpret_history'));
   assert(historyBefore);
   await page.reload();
@@ -331,7 +322,7 @@ try {for(const engine of browserEngines()) {
   assert.equal(await page.locator('#castDiagram').textContent(),'');
   await page.locator('[data-tab=ai]').click();
   assert.equal(await page.locator('#questionInput').inputValue(),'');
-  assert.equal(await page.locator('#promptOutputText').inputValue(),'');
+  assert.equal(await page.locator('#readingPrompt').inputValue(),'');
   assert(await page.locator('#currentCastStatus').isHidden());
   assert.equal(await page.evaluate(()=>localStorage.getItem('liuyao_interpret_history')),historyBefore);
   await page.locator('[data-tab=caster]').click();

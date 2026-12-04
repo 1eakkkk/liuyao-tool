@@ -56,17 +56,9 @@ try {
       await page.locator('[data-tab=ai]').click();
       const question=page.locator('#questionInput');
       await question.fill('切换主题保留问题');
-      const mode=page.locator('#readModeTabs');
-      assert(await mode.isHidden());
-      assert.equal(await mode.locator('[aria-pressed=true]').textContent(),'依据解读');
       await page.locator('#toggleSettingsBtn').click();
       assert(await page.locator('#modelTabs').isVisible());
       await page.locator('#advancedSettings > summary').click();
-      await page.waitForFunction(()=>getComputedStyle(document.querySelector('#readModeTabs .seg-thumb')).opacity==='1');
-      assert(await page.locator('#roleSelect').isHidden());
-      assert(await page.locator('#effortSelect').isHidden());
-      assert(await page.locator('#styleSelect').isVisible());
-      await mode.locator('[data-value=legacy]').click();
       assert(await page.locator('#roleSelect').isVisible());
       assert(await page.locator('#effortSelect').isVisible());
       await page.locator('#closeSettingsBtn').click();
@@ -94,7 +86,7 @@ try {
           await selectTheme(page,appearance);
           assert.equal(await question.inputValue(),'切换主题保留问题');
           assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-          assert(await mode.locator('button').evaluateAll(items=>items.every(button=>button.scrollWidth<=button.clientWidth+1)));
+          assert(await page.locator('#ai button:visible').evaluateAll(items=>items.every(button=>button.scrollWidth<=button.clientWidth+1)));
           await page.screenshot({path:'test-results/theme/'+engine+'-'+width+'-'+appearance+'.png',fullPage:true,animations:'disabled'});
         }
       }

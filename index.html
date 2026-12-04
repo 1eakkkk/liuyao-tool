@@ -495,10 +495,9 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
       <textarea class="studio-question-input" id="questionInput" autocomplete="off" aria-label="想问的问题" maxlength="500" aria-describedby="readingQuestionStatus" placeholder="写下你的问题，以及会影响判断的背景。"></textarea>
       <div class="char-counter" id="questionCharCounter">0 / 500 字</div>
       <p id="readingQuestionStatus" class="reading-note" role="status"></p></div>
-      <select id="readingMode" class="segment-source" data-segment-source tabindex="-1" aria-hidden="true" aria-label="解读方式" autocomplete="off"><option value="structured" selected>依据解读（默认）</option><option value="legacy">普通解读</option></select>
       <div class="studio-toolbar">
         <div class="studio-toolbar-left">
-          <div id="backgroundCheck" hidden><button type="button" class="switch-chip" id="bgSwitch" role="switch" aria-checked="false" aria-controls="backgroundFields"><span>核实背景</span><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span></button></div>
+          <div id="backgroundCheck"><button type="button" class="switch-chip" id="bgSwitch" role="switch" aria-checked="false" aria-controls="backgroundFields"><span>核实背景</span><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span></button></div>
         </div>
         <div class="studio-toolbar-right compose-actions">
           <button class="ai-btn pill-action-btn" id="promptBtn">用其他 AI 解读</button>
@@ -521,94 +520,27 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
       <span class="ai-status" id="aiStatus" role="status"></span>
     </div>
 
-      <section class="prompt-output-box reading-card prompt-export-card" id="promptOutputBox" aria-labelledby="promptExportTitle" style="display:none;">
-        <div class="prompt-heading">
-          <h2 id="promptExportTitle">导出提示词</h2>
-          <button type="button" class="text-action" id="closePromptBtn">收起</button>
-          <p>复制完整提示词，粘贴到你使用的 AI。同一对话可直接追问。</p>
-        </div>
-        <textarea id="promptOutputText" class="prompt-output-text" rows="7" readonly aria-labelledby="promptExportTitle"></textarea>
-        <div class="prompt-actions">
-          <button type="button" class="ai-btn" id="copyPromptBtn">复制提示词</button>
-          <button type="button" class="ai-btn ghost" id="pasteExternalReplyBtn">贴回文字回复</button>
-        </div>
-      </section>
-
-      <div class="reading-card prompt-extra-tools" id="promptExtraTools" style="display:none;">
-        <div class="prompt-extra-toggle" id="promptExtraToggle">
-          <span class="prompt-extra-label"><strong>辅助工具</strong><span>保存回复 · 整理格式 · 换平台追问</span></span>
-        </div>
-        <div class="prompt-extra-body">
-          <section class="prompt-tool" id="promptCleanupBox" aria-labelledby="promptCleanupTitle">
-            <div class="prompt-heading">
-              <h3 id="promptCleanupTitle">外部 AI 回复</h3>
-              <p>可把文字原样存入卦簿，也可整理格式后继续追问。</p>
-            </div>
-            <textarea id="cleanupInputText" class="prompt-output-text" rows="4" maxlength="64001" aria-label="外部 AI 回复原文" placeholder="把外部 AI 的回复粘贴到这里…"></textarea>
-            <div class="prompt-actions">
-              <button type="button" class="ai-btn" id="saveExternalReplyBtn">保存到卦簿</button>
-              <button type="button" class="ai-btn ghost" id="cleanupRunBtn">整理格式</button>
-            </div>
-            <textarea id="cleanupOutputText" class="prompt-output-text" rows="4" readonly aria-label="整理结果" style="display:none;"></textarea>
-            <div class="prompt-actions" id="cleanupCopyRow" style="display:none;">
-              <button type="button" class="ai-btn ghost" id="copyCleanupBtn">复制整理结果</button>
-            </div>
-          </section>
-
-          <section class="prompt-tool" id="promptFollowupExportBox" aria-labelledby="promptFollowupTitle">
-            <div class="prompt-heading">
-              <h3 id="promptFollowupTitle">换平台追问</h3>
-              <p>贴入上一轮外部回复，再填写追问。</p>
-            </div>
-            <textarea id="followUpExportInput" class="prompt-output-text" rows="4" aria-label="追问内容" placeholder="这次想追问的内容…"></textarea>
-            <button type="button" class="ai-btn" id="followUpExportBtn">生成追问提示词</button>
-            <textarea id="followUpExportOutput" class="prompt-output-text" rows="4" readonly aria-label="追问提示词" style="display:none;"></textarea>
-            <div class="prompt-actions" id="followUpExportCopyRow" style="display:none;">
-              <button type="button" class="ai-btn ghost" id="copyFollowUpExportBtn">复制追问提示词</button>
-            </div>
-          </section>
-        </div>
-      </div>
-
-      <div class="ai-result" id="aiResult" aria-live="polite"></div>
-      <section id="readingPanel" class="reading-panel reading-card" hidden aria-label="结构化解读">
+      <section id="readingPanel" class="reading-panel reading-card" hidden aria-label="AI 解读">
         <p id="readingStatus" role="status"></p>
         <div id="readingTurns"></div>
         <div id="readingExportArea" class="reading-card export-card" hidden>
           <label for="readingPrompt">复制提示词给外部 AI</label>
-          <textarea id="readingPrompt" readonly rows="6"></textarea>
-          <div class="ai-row reading-export-actions"><button id="readingCopyPrompt" class="ai-btn ghost">复制提示词</button><button id="externalTextPromptBtn" class="ai-btn ghost" type="button">改用文字版</button></div>
+          <textarea id="readingPrompt" class="prompt-output-text" readonly rows="7"></textarea>
+          <div class="ai-row reading-export-actions"><button id="readingCopyPrompt" class="ai-btn ghost" type="button">复制提示词</button><button id="readingCancelExport" class="ai-btn ghost" type="button">取消本轮导出</button></div>
           <label for="readingPaste">贴回外部回复</label>
-          <textarea id="readingPaste" maxlength="64001" rows="5" placeholder="粘贴完整 JSON 回复；无需自行整理或修改"></textarea>
-          <label><input type="checkbox" id="readingComplete"> 我已复制外部 AI 的完整回复</label>
-          <button id="readingImport" class="ai-btn">核对并显示解读</button>
-          <button id="readingCancelExport" class="ai-btn ghost">取消本轮导出</button>
+          <textarea id="readingPaste" class="prompt-output-text" maxlength="64001" rows="5" placeholder="粘贴外部 AI 的自然语言回复，无需 JSON 或特定格式"></textarea>
+          <button id="readingImport" class="ai-btn" type="button">整理并显示解读</button>
         </div>
-        <div class="ai-row reading-result-actions"><button id="readingCopyAll" class="ai-btn ghost">复制本次对话</button><button id="readingClear" class="ai-btn ghost">清空本次解读</button></div>
+        <div class="ai-row reading-result-actions"><button id="readingCopyAll" class="ai-btn ghost" type="button">复制本次对话</button><button id="readingClear" class="ai-btn ghost" type="button">清空本次解读</button></div>
         <details id="readingRegistration" class="reading-registration" hidden><summary>本地判断登记</summary><button class="ai-btn ghost" id="openReadingRegistrationBtn" type="button" aria-haspopup="dialog">到卦簿登记这一卦</button></details>
         <div id="readingFollowArea" class="followup-bar" hidden>
           <label for="readingFollow" class="visually-hidden">继续追问同一件事</label>
           <textarea id="readingFollow" class="followup-input" maxlength="500" rows="1" placeholder="针对这一卦继续追问…"></textarea>
-          <div class="ai-row"><button id="readingFollowApi" class="ai-btn">API 追问</button><button id="readingFollowExport" class="ai-btn ghost">输出追问提示词</button></div>
+          <div class="char-counter" id="followUpCharCounter">0 / 500 字</div>
+          <div class="ai-row"><button id="readingFollowApi" class="ai-btn" type="button">继续追问</button><button id="readingFollowExport" class="ai-btn ghost" type="button">导出追问提示词</button></div>
         </div>
         <p id="readingStorageNote" class="reading-note">已保存在本机历史。刷新或离开超过 30 分钟后清空当前卦盘与内容。</p>
       </section>
-      <div class="ai-meta" id="aiMeta"></div>
-      <div class="ai-row" id="copyRow" style="display:none;margin-top:6px;">
-        <button class="ai-btn ghost" id="copyResultBtn">复制最新回复</button>
-        <button class="ai-btn ghost" id="copyAllBtn">复制全部对话</button>
-        <button class="ai-btn ghost" id="clearResultBtn" title="清空这条解读结果">清空</button>
-      </div>
-
-      <!-- 追问区：针对当前这一卦的解读继续问细节，会带上前面几轮的上下文一起发给AI -->
-      <div class="ai-row" id="followUpBox" style="display:none;margin-top:16px;flex-direction:column;align-items:stretch;">
-        <textarea id="followUpInput" maxlength="500" placeholder="针对上面这条追问细节（同一件事，比如具体哪个月份合适）；不相关的新事请重新起卦"></textarea>
-        <div class="char-counter" id="followUpCharCounter">0 / 500 字</div>
-        <div class="ai-row">
-          <button class="ai-btn" id="followUpBtn">追问</button>
-          <span class="ai-status" id="followUpStatus"></span>
-        </div>
-      </div>
     </div>
   </section>
 </div>
@@ -704,13 +636,8 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
     </div>
   </div>
 
-  <details class="advanced-settings" id="advancedSettings"><summary>高级设置 <span>解读方式与费用估算</span></summary>
-  <div class="settings-group">
-    <div class="settings-group-title">解读方式</div>
-    <div class="seg-track" id="readModeTabs" role="group" aria-label="解读方式" data-segment-for="readingMode"><span class="seg-thumb" aria-hidden="true"></span><button type="button" data-value="structured" aria-pressed="true">依据解读</button><button type="button" data-value="legacy" aria-pressed="false">普通解读</button></div>
-    <p class="reading-note">切换后用于本次工作台，刷新后恢复默认。</p>
-  </div>
-  <div class="settings-group"><div class="settings-group-title">普通解读人设</div>          <div class="settings-field">
+  <details class="advanced-settings" id="advancedSettings"><summary>高级设置 <span>人设、推理档位与费用估算</span></summary>
+  <div class="settings-group"><div class="settings-group-title">卜者人设</div>          <div class="settings-field">
       <label for="roleSelect">卜者人设（说话方式与性格）</label>
       <select id="roleSelect">
         <option value="classic">沉稳直断（默认）</option>

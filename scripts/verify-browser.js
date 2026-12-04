@@ -73,9 +73,16 @@ try {
         await capture(tab);
       }
       await page.locator('#questionInput').fill('固定浏览器回归问题');
-      if (await page.locator('#readingMode').count()) await page.locator('#readingMode').selectOption('legacy'); await page.locator('#promptBtn').click();
-      await page.waitForFunction(() => document.getElementById('promptOutputText').value.length > 100);
-      outputs[name].prompt = await page.locator('#promptOutputText').inputValue();
+      if (name === 'baseline') {
+        await page.locator('#promptBtn').click();
+        await page.waitForFunction(() => document.getElementById('promptOutputText').value.length > 100);
+        outputs[name].prompt = await page.locator('#promptOutputText').inputValue();
+      } else {
+        await page.locator('#promptBtn').click();
+        await page.waitForFunction(() => document.getElementById('readingPrompt').value.length > 100);
+        outputs[name].prompt = await page.locator('#readingPrompt').inputValue();
+        await page.locator('#readingCancelExport').click();
+      }
       const requests = [];
       await page.route('https://api.deepseek.com/chat/completions', async route => {
         requests.push(route.request().postDataJSON());
@@ -90,20 +97,28 @@ try {
       await page.locator('#saveKeyBtn').click();
       if(await page.locator('#closeSettingsBtn').isVisible())await page.locator('#closeSettingsBtn').click();
       else await page.locator('#toggleSettingsBtn').click();
-      if (await page.locator('#readingMode').count()) await page.locator('#readingMode').selectOption('legacy'); await page.locator('#interpretBtn').click();
-      await page.waitForFunction(() => !document.getElementById('interpretBtn').disabled && document.getElementById('aiResult').textContent.includes('固定流式回复'));
-      await page.locator('#followUpInput').fill('固定追问');
-      await page.locator('#followUpBtn').click();
-      await page.waitForFunction(() => !document.getElementById('followUpBtn').disabled && document.getElementById('aiResult').textContent.includes('固定追问'));
-      outputs[name].conversation = await page.locator('#aiResult').innerHTML();
+      await page.locator('#interpretBtn').click();
+      if (name === 'baseline') {
+        await page.waitForFunction(() => !document.getElementById('interpretBtn').disabled && document.getElementById('aiResult').textContent.includes('固定流式回复'));
+        await page.locator('#followUpInput').fill('固定追问');
+        await page.locator('#followUpBtn').click();
+        await page.waitForFunction(() => !document.getElementById('followUpBtn').disabled && document.getElementById('aiResult').textContent.includes('固定追问'));
+        outputs[name].conversation = await page.locator('#aiResult').innerHTML();
+      } else {
+        await page.waitForFunction(() => !document.getElementById('interpretBtn').disabled && document.getElementById('readingTurns').textContent.includes('固定流式回复'));
+        await page.locator('#readingFollow').fill('固定追问');
+        await page.locator('#readingFollowApi').click();
+        await page.waitForFunction(() => document.querySelectorAll('#readingTurns article').length === 2 && document.getElementById('readingTurns').textContent.includes('固定流式回复'));
+        outputs[name].conversation = await page.locator('#readingTurns').textContent();
+      }
       await page.reload();
       if(name==='baseline') await page.waitForFunction(() => document.getElementById('aiResult').textContent.includes('固定追问'));
-      else { assert.equal(await page.locator('#aiResult').textContent(),''); assert.equal(await page.locator('#plateWrap table').count(),0); }
+      else { assert.equal(await page.locator('#readingTurns').textContent(),''); assert.equal(await page.locator('#plateWrap table').count(),0); }
       // Compare every restored result element; the intentional UI guidance differs from v1.
       outputs[name].restoredPlate = await page.locator('#plateWrap').evaluate(root =>
         [...root.children].filter(n => !n.matches('.plate-legend,.term-guide')).map(n => n.outerHTML).join(''));
       if (name !== 'baseline') assert(await page.locator('.question-heading').isVisible());
-      outputs[name].restoredConversation = await page.locator('#aiResult').innerHTML();
+      outputs[name].restoredConversation = name === 'baseline' ? await page.locator('#aiResult').innerHTML() : await page.locator('#readingTurns').textContent();
       outputs[name].requests = requests;
       assert.equal(requests.length, 2);
       assert.equal(await page.evaluate(() => localStorage.getItem('liuyao_deepseek_api_key')), 'synthetic-browser-key');
@@ -128,12 +143,14 @@ try {
           `${name} ${width} ${tab}: channel difference ${maximumChannelDifference}, ${edgePixels} edge pixels`);
         report.push({ width, target: name, tab, maximumChannelDifference, edgePixels });
       }
-      assert.equal(outputs[name].prompt, overviewExportPrompt(outputs.baseline.prompt), `${name} exported prompt`);
-      for (const key of ['conversation']) assert.deepEqual(outputs[name][key], outputs.baseline[key], `${name} ${key}`);
-      assert.equal(outputs[name].restoredConversation,'');
-      assert.equal(outputs[name].restoredPlate,outputs.built.restoredPlate);
-      assert.deepEqual(outputs[name].requests,outputs.baseline.requests.map(overviewApiRequest),`${name} requests`);
-      report.push({ width, target: name, screenshots: 5, prompt: 'identical-except-overview-copy', mockApiRequests: 2, conversation: 'identical', restoredPlate: 'identical-except-overview-copy', errors: 0 });
+      assert.equal(outputs[name].prompt, outputs.built.prompt, `${name} exported prompt`);
+      assert.equal(outputs[name].conversation, outputs.built.conversation, `${name} conversation`);
+      assert.equal(outputs[name].restoredConversation, '');
+      assert.equal(outputs[name].restoredPlate, outputs.built.restoredPlate);
+      assert.deepEqual(outputs[name].requests, outputs.built.requests, `${name} requests`);
+      assert.equal(outputs[name].requests[0].stream, true);
+      assert.equal(outputs[name].requests[0].thinking?.type, 'enabled');
+      report.push({ width, target: name, screenshots: 5, prompt: 'unified-built-dev-match', mockApiRequests: 2, conversation: 'unified-stream-match', restoredPlate: 'identical-except-overview-copy', errors: 0 });
     }
   }
   fs.writeFileSync(`${outputRoot}/browser-report.json`, JSON.stringify(report, null, 2) + '\n');

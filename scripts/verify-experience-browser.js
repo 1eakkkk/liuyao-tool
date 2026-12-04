@@ -188,7 +188,6 @@ try {
       check(!await overflow(),'Workbench fits at 960px',width);
       await page.setViewportSize({width,height:900});
     } else {
-      await page.locator('#readingMode').selectOption('structured');
       await page.locator('#bgSwitch').click();
       check((await page.locator('#bgSwitch').getAttribute('aria-checked'))==='true','Background toggle can be opened in the narrow layout',width);
       await page.locator('.reading-composer').evaluate(node=>Promise.all(node.getAnimations().filter(animation=>animation.animationName==='staggerRise').map(animation=>animation.finished)));

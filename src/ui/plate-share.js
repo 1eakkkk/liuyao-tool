@@ -1,10 +1,8 @@
 import { evaluateRules } from '../rules/engine.js';
-import { formatCastDataForAI } from '../ai/formatter.js';
-import { buildExportPromptText } from '../ai/prompt-builder.js';
+import { buildUnifiedExportPrompt } from '../ai/unified.js';
 import { copyTextToClipboard } from './helpers.js';
 import { bindSheet, bindSheetGrip, showToast } from './dialogs.js';
 import { renderPlateImage } from './plate-image.js';
-import { plateRulePromptNotes } from './plate-rule-view.js';
 
 const SITE_URL = 'https://liuyao.1eak.me/';
 const positions = ['初爻', '二爻', '三爻', '四爻', '五爻', '上爻'];
@@ -105,16 +103,7 @@ export function formatPlateText(cast, time) {
 }
 
 export function formatPlateAiPrompt(cast, time) {
-  const question = cast.question.text.trim() || '（请在这里填写想问的问题）';
-  let plate = formatCastDataForAI(cast);
-  if (cast.meta.source === 'shared') {
-    plate = plate.replace(/^.*\n/, '排盘来源：按分享链接所含的原始六爻与起卦时间还原。\n');
-  }
-  return buildExportPromptText(question, [
-    `起卦时间：${plateDate(cast, time)}`,
-    plate,
-    plateRulePromptNotes(cast),
-  ].join('\n\n'));
+  return buildUnifiedExportPrompt(cast, { plateDateText: plateDate(cast, time) });
 }
 
 let currentCast = null;

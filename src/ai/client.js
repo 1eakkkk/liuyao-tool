@@ -11,7 +11,7 @@ import { activeProvider, apiRequestHeaders, COMPATIBLE_BILLING, providerReady } 
 // signal: 可选的 AbortSignal，用户点"停止生成"或者页面要中断请求时传入——
 // 无论是用户主动停止、还是网络中途断线导致 reader.read() 抛错，都不再把已经吃进来的部分文字
 // 跟着错误一起丢掉，而是保留下来当作这次的最终答案（打上"未完成"标记），这两种情况处理逻辑是通用的。
-async function callDeepSeekRaw(messages, onDelta, signal, provider = activeProvider()){
+async function callDeepSeekRaw(messages, onDelta, signal, provider = activeProvider(), options = {}){
   const compatible = provider.id !== 'deepseek';
   if (!providerReady(provider)) throw Error('请先在设置中完成当前接口配置。');
 
@@ -65,6 +65,7 @@ async function callDeepSeekRaw(messages, onDelta, signal, provider = activeProvi
   const decoder = new TextDecoder('utf-8');
   let buffer = '';
   let rawText = '';
+  let reasoningText = '';
   let usage = null;
   let sawDone = false;
   let finishReason = null;
@@ -94,6 +95,11 @@ async function callDeepSeekRaw(messages, onDelta, signal, provider = activeProvi
       let json;
       try{ json = JSON.parse(payload); }catch(e){ continue; }
       if(json.choices?.[0]?.finish_reason) finishReason=json.choices[0].finish_reason;
+      const reasoningDelta = json.choices?.[0]?.delta?.reasoning_content;
+      if(reasoningDelta && options?.onReasoning){
+        reasoningText += reasoningDelta;
+        options.onReasoning(reasoningDelta, reasoningText);
+      }
       const delta = json.choices?.[0]?.delta?.content;
       if(delta){
         rawText += delta;

@@ -23,8 +23,6 @@ jobs:
       - run: npm test -- --maxWorkers=1
       - run: npm run release:check
       - run: npm run test:browser
-      - run: npm run test:browser:structured
-      - run: npm run test:browser:rules
       - run: npm run test:browser:output
       - run: npm run test:browser:facts
       - run: npm run test:browser:reading

@@ -1,4 +1,3 @@
-import { followUpBox, followUpInput, followUpStatus } from '../ui/dom.js';
 import { clearActiveConversationStorage } from '../storage/conversation.js';
 import { loadHistory, saveHistory } from '../storage/history.js';
 import { state } from './state.js';
@@ -9,10 +8,6 @@ function resetConversation(){
   document.dispatchEvent(new Event('reading:reset'));
   state.currentConversation = null;
   state.currentHistorySessionId = null;
-  followUpBox.style.display = 'none';
-  followUpInput.value = '';
-  followUpInput.dispatchEvent(new Event('input')); // 同步触发一次，让字数计数器跟着归零
-  followUpStatus.textContent = '';
   clearActiveConversationStorage();
 }
 

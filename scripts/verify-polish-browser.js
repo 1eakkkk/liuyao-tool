@@ -27,10 +27,7 @@ async function contrast(page,theme) {
 async function importReading(page) {
   await page.locator('#questionInput').fill('这项计划如何开始？');
   await page.locator('#promptBtn').click();
-  const input=JSON.parse((await page.locator('#readingPrompt').inputValue()).split('【卦盘、问题与历史数据】\n')[1].split('\n\n请返回完整')[0]);
-  const reply={schema_version:'structured-selection-2',context_id:input.context_id,answer:'象意上更适合继续小步推进。',direction:'favorable',main_choice:{basis_id:'l1',reason:'选取有关的位置。'},factors:[{basis_ids:['l1'],assessment:'support',interpretation:'条件支持推进。'}],background_usage:[],timing_candidates:[],uncertainties:['实际结果取决于后续行动。']};
-  await page.locator('#readingPaste').fill(JSON.stringify(reply));
-  await page.locator('#readingComplete').check();
+  await page.locator('#readingPaste').fill('象意上更适合继续小步推进。第 1 爻与世爻相应，可先验证。');
   await page.locator('#readingImport').click();
   await page.locator('.reading-conclusion').waitFor();
 }
@@ -70,7 +67,6 @@ async function mobile(page,width) {
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowRight');
   assert.equal(await page.locator('.reading-composer').evaluate(node=>getComputedStyle(node).animationName),'none');
-  assert(await page.locator('#readModeTabs').isHidden());
   await page.emulateMedia({reducedMotion:'reduce'});
   for (const theme of ['light','dark']) {
     const values=await contrast(page,theme);
@@ -93,12 +89,9 @@ async function verify429(page) {
   await page.goto(shared);
   await page.locator('#tabbtn-ai').click();
   await page.locator('#questionInput').fill('这次计划怎么推进？');
-  await page.locator('#readingMode').selectOption('legacy');
   await page.locator('#interpretBtn').click();
-  await page.locator('#aiResult .convo-feedback').waitFor();
-  assert.equal(await page.locator('#aiResult .convo-live').count(),0);
-  assert.equal(await page.locator('#aiResult .convo-feedback').textContent(),'本次生成未完成');
-  assert.match(await page.locator('#aiStatus').textContent(), /请求太频繁/);
+  await page.locator('#readingTurns .convo-feedback').waitFor();
+  assert.match(await page.locator('#readingStatus').textContent(), /请求太频繁/);
   assert(await page.locator('#interpretBtn').isEnabled());
   assert.equal(await page.locator('#questionInput').inputValue(),'这次计划怎么推进？');
 }

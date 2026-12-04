@@ -11,16 +11,7 @@ const share = codes => target + `?c=${codes}&t=${when}`;
 const question = '这件事适合从哪个小步骤开始？';
 const completionUrls = new Set(['https://api.deepseek.com/chat/completions', 'https://api.deepseek.com/beta/chat/completions']);
 const accents = ['sage', 'ink', 'indigo', 'sand', 'cinnabar'];
-
-function testReply(input) {
-  return {
-    schema_version: 'structured-selection-2', context_id: input.context_id,
-    answer: '象意上更适合先做一个小步骤。可以把手头能确认的条件列出来，再安排一次短期试做，随后根据实际结果调整。',
-    direction: 'favorable', main_choice: {basis_id: 'l1', reason: '选取与当前问题有关的观察位置。'},
-    factors: [{basis_ids: ['l1'], assessment: 'support', interpretation: '这项条件支持先从一件具体的小事开始。'}],
-    background_usage: [], timing_candidates: [], uncertainties: ['具体结果仍取决于实际投入。'],
-  };
-}
+const visualReplyText = '【倾向：偏有利】\n象意上更适合先做一个小步骤。第 1 爻与世爻相应，可以把手头能确认的条件列出来，再安排一次短期试做，随后根据实际结果调整。';
 
 async function inspect(page, scopeSelector) {
   return page.evaluate(({ selector, accents }) => {
@@ -167,10 +158,13 @@ async function drive(browser, engine, width, theme) {
     if (new URL(url).origin === origin) return route.continue();
     if (!completionUrls.has(url)) return route.abort();
     const body = route.request().postDataJSON();
-    if (!body.tools) return route.fulfill({status: 429, json: {error: {message: '模拟限流'}}});
-    const input = JSON.parse(body.messages[1].content);
-    return route.fulfill({json: {choices: [{index: 0, finish_reason: 'tool_calls', message: {role: 'assistant', content: null,
-      tool_calls: [{id: 'visual', type: 'function', function: {name: 'submit_reading', arguments: JSON.stringify(testReply(input))}}]}}]}});
+    if (!body.messages || body.messages.length < 3) return route.fulfill({status: 429, json: {error: {message: '模拟限流'}}});
+    const chunks = [
+      {choices: [{delta: {reasoning_content: '先看世应生克与第 1 爻动静。'}}]},
+      {choices: [{delta: {content: visualReplyText}}]},
+      {choices: [{delta: {}, finish_reason: 'stop'}], usage: {prompt_tokens: 40, completion_tokens: 30, total_tokens: 70}},
+    ];
+    return route.fulfill({status: 200, contentType: 'text/event-stream', body: chunks.map(c => `data: ${JSON.stringify(c)}\n\n`).join('') + 'data: [DONE]\n\n'});
   });
   const page = await context.newPage(), results = [], errors = [];
   page.setDefaultTimeout(15000);
@@ -312,61 +306,34 @@ async function drive(browser, engine, width, theme) {
     await capture('12-ai-missing-question', '#ai', '#readingQuestionStatus');
     await click('#openSettingsBtn');
     await click('#advancedSettings > summary');
-    await capture('12a-settings-reading-mode', '#aiSettings', '#readModeTabs');
-    await click('#readModeTabs [data-value=legacy]');
+    await capture('12a-settings-advanced', '#aiSettings', '#roleSelect');
     await click('#closeSettingsBtn');
     await hide('#aiSettings');
     await page.locator('#questionInput').fill(question);
+    await page.locator('#interpretBtn').scrollIntoViewIfNeeded();
     await click('#interpretBtn');
-    await show('#aiResult .convo-feedback');
-    await capture('13-ai-rate-limit', '#ai', '#aiStatus');
+    await show('#readingTurns .convo-feedback');
+    await page.locator('#interpretBtn:not([disabled])').waitFor();
+    await capture('13-ai-rate-limit', '#ai', '#readingStatus');
+    await click('#readingClear');
 
-    await click('#promptBtn');
-    await show('#promptOutputText');
-    await capture('13a-prompt-export', '#ai', '#promptExportTitle');
-    await click('#pasteExternalReplyBtn');
-    await show('#cleanupInputText');
-    await capture('13b-prompt-tools-empty', '#ai', '#promptExtraToggle');
-    await page.locator('#cleanupInputText').fill('**卦象观察**\n\n先列出现有条件，再选一项可以验证的小改动。');
-    await click('#saveExternalReplyBtn');
-    await click('#cleanupRunBtn');
-    await show('#copyCleanupBtn');
-    await page.locator('#followUpExportInput').fill('下一步该怎么验证？');
-    await click('#followUpExportBtn');
-    await show('#copyFollowUpExportBtn');
-    assert.match(await page.locator('#cleanupOutputText').inputValue(), /可以验证的小改动/);
-    assert.match(await page.locator('#followUpExportOutput').inputValue(), /下一步该怎么验证/);
-    assert(await page.locator('.prompt-output-text').evaluateAll(fields => fields.every(field => {
-      const style = getComputedStyle(field);
-      return field.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) >= 4 * parseFloat(style.lineHeight);
-    })), 'all visible prompt fields have room for at least four lines');
-    await capture('13c-prompt-cleanup-result', '#ai', '#promptCleanupTitle');
-    await capture('13d-prompt-followup-result', '#ai', '#promptFollowupTitle');
-    await click('#closePromptBtn');
-    await hide('#promptExtraTools');
-    await click('#openJournalBtn');
-    await click('#clearHistoryBtn');
-    await click('#confirmOkBtn');
-    await click('#closeJournalBtn');
-    await hide('#journalDialog');
-
-    await page.locator('#readingMode').selectOption('structured');
     await click('#promptBtn');
     await capture('14-ai-export', '#ai', '#readingExportArea label[for=readingPrompt]');
     await capture('15-ai-paste', '#ai', '#readingImport');
-    const prompt = await page.locator('#readingPrompt').inputValue();
-    const input = JSON.parse(prompt.split('【卦盘、问题与历史数据】\n')[1].split('\n\n请返回完整')[0]);
-    await page.locator('#readingPaste').fill(JSON.stringify(testReply(input)));
-    await page.locator('#readingComplete').check();
+    assert((await page.locator('#readingPrompt').inputValue()).includes('【盘面格局与局部规则'));
+    assert(await page.locator('#readingPrompt').evaluate(field => {
+      const style = getComputedStyle(field);
+      return field.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) >= 4 * parseFloat(style.lineHeight);
+    }), 'prompt field has room for at least four lines');
+    await page.locator('#readingPaste').fill(visualReplyText);
     await click('#readingImport');
     await show('.reading-conclusion');
-    await show('.reading-reasons');
-    assert(await page.locator('.reading-analysis .reading-evidence-sources').first().isHidden());
-    await capture('16a-ai-reasons', '#ai', '.reading-reasons');
-    await openDetails('.reading-body > details, #readingRegistration');
-    await capture('16-ai-evidence', '#ai', '.reading-body details > summary');
+    await show('.reading-direction-pill');
+    await capture('16a-ai-reading', '#ai', '.reading-conclusion');
+    await openDetails('#readingRegistration');
+    await capture('16-ai-registration', '#ai', '#readingRegistration > summary');
     if (width >= 960) {
-      const cited = page.locator('.reading-reason .reading-line-chip[data-line="1"]').first();
+      const cited = page.locator('.reading-line-chip[data-line="1"]').first();
       await cited.press('Enter');
       assert.equal(await cited.getAttribute('aria-pressed'), 'true');
       await returnControl.click();
@@ -379,7 +346,7 @@ async function drive(browser, engine, width, theme) {
       assert.equal(await cited.getAttribute('aria-pressed'), 'false');
     }
     if (width < 960) {
-      await page.locator('.reading-reason .reading-line-chip[data-line="1"]').first().click();
+      await page.locator('.reading-line-chip[data-line="1"]').first().click();
       assert.equal(await page.locator('#plateWrap .plate-card:focus .plate-card-pos').textContent(), '1爻');
       await click('#tabbtn-ai');
     }

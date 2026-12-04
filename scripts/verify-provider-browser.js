@@ -31,14 +31,7 @@ try {
         if (url.endsWith('/models')) return route.fulfill({ json: { data: [{ id: 'mock-model' }] } });
         const body = calls.at(-1).body;
         await replyGate;
-        const structured = body.messages[0].content.includes('response_schema');
-        if (!structured) return route.fulfill({ contentType: 'text/event-stream', body: packet('普通模拟回答') });
-        const input = JSON.parse(body.messages[1].content);
-        const response = { schema_version: 'structured-selection-2', context_id: input.context_id, answer: '结构化模拟回答',
-          direction: 'unclear', main_choice: { basis_id: 'none', reason: '先整理条件。' },
-          factors: [], background_usage: [], timing_candidates: [], uncertainties: ['实际投入尚待确认。'] };
-        const raw = '<think>草稿</think>\n整理如下：\n```json\n' + JSON.stringify(response) + '\n```\n以上。';
-        return route.fulfill({ contentType: 'text/event-stream', body: packet(raw) });
+        return route.fulfill({ contentType: 'text/event-stream', body: packet('兼容接口流式模拟回答，第 1 爻与世爻相应。') });
       });
       await page.goto(site);
       await selectCastingMode(page,'manual');
@@ -72,27 +65,15 @@ try {
       await page.locator('#aiSettings').waitFor({state:'hidden'});
       await page.waitForFunction(() => document.activeElement.id === 'toggleSettingsBtn');
       await page.locator('#questionInput').fill('这个计划适合怎样推进？');
-      await page.locator('#readingMode').selectOption('legacy');
-      const releaseOrdinary = holdReply();
-      try {
-        await page.locator('#interpretBtn').click();
-        await page.locator('#aiStatus').filter({hasText:'正在调用 自定义接口 生成解卦回复'}).waitFor();
-      } finally { releaseOrdinary(); }
-      await page.getByText('普通模拟回答', { exact: false }).first().waitFor();
-      await page.waitForFunction(() => document.querySelector('#aiMeta').textContent.includes('未返回用量'));
-      await page.locator('#followUpInput').fill('第一步怎么做？');
-      await page.locator('#followUpBtn').click();
-      await page.waitForFunction(() => document.querySelectorAll('#aiResult .convo-assistant:not(.convo-live)').length === 2);
-      await page.locator('#readingMode').selectOption('structured');
       await page.locator('#bgSwitch').click();
       await page.locator('#backgroundProviderNote').waitFor({state:'visible'});
       assert(await page.locator('#backgroundSearchBtn').isHidden());
-      const releaseStructured = holdReply();
+      const release = holdReply();
       try {
         await page.locator('#interpretBtn').click();
-        await page.locator('#readingStatus').filter({hasText:'正在调用 自定义接口 生成结构化解读'}).waitFor();
-      } finally { releaseStructured(); }
-      await page.waitForFunction(() => document.querySelector('#readingTurns .reading-conclusion')?.textContent === '结构化模拟回答');
+        await page.locator('#readingStatus').filter({hasText:'正在调用 自定义接口 解读'}).waitFor();
+      } finally { release(); }
+      await page.waitForFunction(() => document.querySelector('#readingTurns .reading-conclusion')?.textContent.includes('兼容接口流式模拟回答'));
       assert((await page.locator('#readingTurns').textContent()).includes('未返回用量'));
       await page.locator('#readingFollow').fill('下一步怎么做？');
       await page.locator('#readingFollowApi').click();
@@ -113,7 +94,7 @@ try {
       await page.locator('#readingFollow').fill('再追问一次？');
       await page.locator('#readingFollowApi').click();
       await page.waitForFunction(() => document.querySelector('#readingStatus').textContent.includes('接口或模型已切换'));
-      assert.equal(calls.length, 5);
+      assert.equal(calls.length, 3);
       for (const call of calls.slice(1)) {
         assert.equal(call.url, endpoint + '/chat/completions');
         assert.equal(call.headers.authorization, 'Bearer COMPAT_MOCK_KEY');

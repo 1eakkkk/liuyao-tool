@@ -30,11 +30,6 @@ export function initializeBackground(){
   el('questionInput').addEventListener('input',invalidate);
   el('backgroundSubject').addEventListener('input',()=>{background=null;invalidate();el('backgroundConfirmLabel').hidden=true;el('backgroundSources').replaceChildren();});
   el('backgroundConfirm').addEventListener('change',()=>{if(el('backgroundConfirm').checked)question=el('questionInput').value.trim();});
-  el('readingMode').addEventListener('change',()=>{
-    const hidden=el('readingMode').value!=='structured';
-    el('backgroundCheck').hidden=hidden;
-    if(hidden){setOpen(false);clearBackground();}
-  });
   clearBackground();
   function syncProvider() {
     const compatible = activeProvider().id !== 'deepseek';
