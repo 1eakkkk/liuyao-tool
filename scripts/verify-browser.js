@@ -108,7 +108,10 @@ try {
         await page.waitForFunction(() => !document.getElementById('interpretBtn').disabled && document.getElementById('readingTurns').textContent.includes('固定流式回复'));
         await page.locator('#readingFollow').fill('固定追问');
         await page.locator('#readingFollowApi').click();
-        await page.waitForFunction(() => document.querySelectorAll('#readingTurns article').length === 2 && document.getElementById('readingTurns').textContent.includes('固定流式回复'));
+        await page.waitForFunction(() => {
+          const articles = document.querySelectorAll('#readingTurns article');
+          return articles.length === 2 && !document.querySelector('#readingTurns article.is-streaming') && articles[1].textContent.includes('固定流式回复');
+        });
         outputs[name].conversation = await page.locator('#readingTurns').textContent();
       }
       await page.reload();

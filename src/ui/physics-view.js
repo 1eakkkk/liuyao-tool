@@ -150,7 +150,8 @@ const coinArtwork = `
 
 function physicsCoinSvg(id){
   return `<g class="physics-coin" data-coin="${id}"><title>字面记二，背面记三</title>
-    <use class="coin-edge" href="#coin-flan" fill="#594636" stroke="#47392c" stroke-width=".7"/>
+    <use class="coin-edge" href="#coin-flan" fill="#594636" stroke="#47392c" stroke-width=".85" vector-effect="non-scaling-stroke"/>
+    <use class="coin-edge-mid" href="#coin-flan" fill="#634f3d" stroke="#594636" stroke-width="1.2" vector-effect="non-scaling-stroke"/>
     <g class="coin-face"><use class="coin-inscription" href="#coin-front-art"/><use class="coin-reverse" href="#coin-back-art" style="display:none"/></g></g>`;
 }
 
@@ -204,21 +205,106 @@ function performCast(options = {}, startEvent = null){
     }
     function cancel(){cleanup();if(!complete)reject(new Error('已取消本卦，未扣除摇卦次数'));}
     const unbind = bindCastDismissal(dialog, cancel);
+    const VIEW = { x: -637, y: 2597, z: 1643 };
+    const HALF_THICKNESS = 0.035;
+    const COIN_RADIUS = 0.5;
+    const COIN_ORDERS = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+    const dotView = p => VIEW.x * p.x + VIEW.y * p.y + VIEW.z * p.z;
+    const dot3 = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
     function project(p){return {x:300+p.x*53+p.y*13,y:220+p.y*31-p.z*49};}
+    function pointOnDiskAtScreen(state, sx, sy) {
+      if (Math.abs(state.det) < 1e-3) return null;
+      const dx = sx - state.center.x, dy = sy - state.center.y;
+      const a = (dx * state.ryY - dy * state.ryX) / state.det;
+      const b = (state.rxX * dy - state.rxY * dx) / state.det;
+      if (a * a + b * b > 1) return null;
+      return {
+        x: state.pos.x + a * state.axisX.x + b * state.axisY.x,
+        y: state.pos.y + a * state.axisX.y + b * state.axisY.y,
+        z: state.pos.z + a * state.axisX.z + b * state.axisY.z,
+      };
+    }
+    function compareCoinPair(sa, sb) {
+      const minX = Math.max(sa.center.x - sa.halfW, sb.center.x - sb.halfW);
+      const maxX = Math.min(sa.center.x + sa.halfW, sb.center.x + sb.halfW);
+      const minY = Math.max(sa.center.y - sa.halfH, sb.center.y - sb.halfH);
+      const maxY = Math.min(sa.center.y + sa.halfH, sb.center.y + sb.halfH);
+      if (minX < maxX && minY < maxY) {
+        let raySum = 0, rayCount = 0;
+        const spanX = maxX - minX, spanY = maxY - minY;
+        for (let gx = 0; gx < 5; gx++) {
+          const sx = minX + spanX * (gx + 0.5) * 0.2;
+          for (let gy = 0; gy < 5; gy++) {
+            const sy = minY + spanY * (gy + 0.5) * 0.2;
+            const pa = pointOnDiskAtScreen(sa, sx, sy);
+            const pb = pointOnDiskAtScreen(sb, sx, sy);
+            if (pa && pb) {
+              raySum += dotView(pa) - dotView(pb);
+              rayCount++;
+            }
+          }
+        }
+        if (rayCount > 0 && Math.abs(raySum) > 1e-3) return [raySum, 1000];
+
+        const dBA = dot3({ x: sb.pos.x - sa.pos.x, y: sb.pos.y - sa.pos.y, z: sb.pos.z - sa.pos.z }, sa.nVis);
+        const cosAB = Math.min(1, Math.abs(dot3(sb.normal, sa.nVis)));
+        const extent = COIN_RADIUS * Math.sqrt(Math.max(0, 1 - cosAB * cosAB)) + HALF_THICKNESS * cosAB;
+        if (dBA - extent >= -0.02 && dBA > 0.01) return [-1, 500];
+        if (dBA + extent <= 0.02 && dBA < -0.01) return [1, 500];
+
+        const dAB = dot3({ x: sa.pos.x - sb.pos.x, y: sa.pos.y - sb.pos.y, z: sa.pos.z - sb.pos.z }, sb.nVis);
+        if (dAB - extent >= -0.02 && dAB > 0.01) return [1, 500];
+        if (dAB + extent <= 0.02 && dAB < -0.01) return [-1, 500];
+      }
+      return [sa.depth - sb.depth, 1];
+    }
+    function resolveCoinOrder(states) {
+      const pairs = [[0, 1], [0, 2], [1, 2]].map(([a, b]) => [a, b, ...compareCoinPair(states[a], states[b])]);
+      let best = COIN_ORDERS[0], bestPenalty = Infinity;
+      for (const order of COIN_ORDERS) {
+        let penalty = 0;
+        for (const [a, b, diff, weight] of pairs) {
+          const aBeforeB = order.indexOf(a) < order.indexOf(b);
+          if ((diff > 0 && aBeforeB) || (diff < 0 && !aBeforeB)) penalty += weight;
+        }
+        if (penalty < bestPenalty) { bestPenalty = penalty; best = order; }
+      }
+      return best;
+    }
     function draw(){
+      const states = sim ? new Array(3) : null;
       coinNodes.forEach((node,i)=>{
-        if(!sim){node.querySelector('.coin-edge').setAttribute('transform',`translate(${220+i*80} 222) scale(1 .72)`);node.querySelector('.coin-face').setAttribute('transform',`translate(${220+i*80} 218) scale(1 .72)`);return;}
-        const b=sim.bodies[i],q=b.quaternion,center=project(b.position),u=project(b.position.vadd(q.vmult(new CANNON.Vec3(.5/28,0,0)))),v=project(b.position.vadd(q.vmult(new CANNON.Vec3(0,.5/28,0))));
-        const matrix=(offset)=>`matrix(${u.x-center.x} ${u.y-center.y} ${v.x-center.x} ${v.y-center.y} ${center.x} ${center.y+offset})`;
-        node.querySelector('.coin-edge').setAttribute('transform',matrix(3));node.querySelector('.coin-face').setAttribute('transform',matrix(0));
+        if(!sim){
+          node.querySelector('.coin-edge').setAttribute('transform',`translate(${220+i*80} 222) scale(1 .72)`);
+          node.querySelector('.coin-edge-mid').setAttribute('transform',`translate(${220+i*80} 220) scale(1 .72)`);
+          node.querySelector('.coin-face').setAttribute('transform',`translate(${220+i*80} 218) scale(1 .72)`);
+          return;
+        }
+        const b=sim.bodies[i],q=b.quaternion,center=project(b.position);
+        const axisX=q.vmult(new CANNON.Vec3(COIN_RADIUS,0,0)),axisY=q.vmult(new CANNON.Vec3(0,COIN_RADIUS,0));
+        const pX=project(b.position.vadd(axisX)),pY=project(b.position.vadd(axisY));
+        const rxX=pX.x-center.x,rxY=pX.y-center.y,ryX=pY.x-center.x,ryY=pY.y-center.y;
+        const ux=rxX/28,uy=rxY/28,vx=ryX/28,vy=ryY/28;
         const normal=q.vmult(new CANNON.Vec3(0,0,1));
-        const front=(-637*normal.x+2597*normal.y+1643*normal.z)>0;
+        const front=dotView(normal)>0;
+        const nVis=front?normal:{x:-normal.x,y:-normal.y,z:-normal.z};
+        const halfVec=normal.scale(front?HALF_THICKNESS:-HALF_THICKNESS);
+        const topC=project(b.position.vadd(halfVec)),botC=project(b.position.vsub(halfVec));
+        const mat=(cx,cy,flipX=false)=>`matrix(${flipX?-ux:ux} ${flipX?-uy:uy} ${vx} ${vy} ${cx} ${cy})`;
+        node.querySelector('.coin-edge').setAttribute('transform',mat(botC.x,botC.y));
+        node.querySelector('.coin-edge-mid').setAttribute('transform',mat(center.x,center.y));
         // Flip the back's local x axis so its relief is not mirror-written.
-        if(!front){const backMatrix=(offset)=>`matrix(${center.x-u.x} ${center.y-u.y} ${v.x-center.x} ${v.y-center.y} ${center.x} ${center.y+offset})`;node.querySelector('.coin-face').setAttribute('transform',backMatrix(0));}
+        node.querySelector('.coin-face').setAttribute('transform',mat(topC.x,topC.y,!front));
         node.querySelector('.coin-inscription').style.display=front?'':'none';node.querySelector('.coin-reverse').style.display=front?'none':'';
-        const floor=project({x:b.position.x,y:b.position.y,z:0});shadows[i].setAttribute('cx',floor.x);shadows[i].setAttribute('cy',floor.y+5);shadows[i].setAttribute('opacity',Math.max(.2,1-b.position.z*.15));
+        const floor=project({x:b.position.x,y:b.position.y,z:0});
+        const flatFactor=Math.abs(normal.z),heightScale=1+Math.min(Math.max(0,b.position.z),3)*.08;
+        shadows[i].setAttribute('cx',floor.x);shadows[i].setAttribute('cy',floor.y+1);
+        shadows[i].setAttribute('rx',(28+flatFactor*4)*heightScale);
+        shadows[i].setAttribute('ry',(7+flatFactor*7)*heightScale);
+        shadows[i].setAttribute('opacity',Math.max(.16,(.72+flatFactor*.28)*(1-b.position.z*.16)));
+        states[i]={pos:b.position,center,axisX,axisY,normal,nVis,rxX,rxY,ryX,ryY,det:rxX*ryY-rxY*ryX,halfW:Math.hypot(rxX,ryX),halfH:Math.hypot(rxY,ryY),depth:dotView(b.position)};
       });
-      if(sim)[0,1,2].sort((a,b)=>{const depth=b=>b.position.z-b.position.y*.6;return depth(sim.bodies[a])-depth(sim.bodies[b]);}).forEach((i,index)=>{
+      if(sim)resolveCoinOrder(states).forEach((i,index)=>{
         if (coinLayer.children[index] !== coinNodes[i]) coinLayer.insertBefore(coinNodes[i], coinLayer.children[index]);
       });
     }
