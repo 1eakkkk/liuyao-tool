@@ -8,7 +8,7 @@ import { castStore } from '../app/cast-store.js';
 import { clearActiveConversationStorage } from '../storage/conversation.js';
 import { copyTextToClipboard } from './helpers.js';
 import { state } from '../app/state.js';
-import { archiveUnifiedReading } from '../storage/reading-history.js';
+import { archiveUnifiedReading } from '../storage/unified-reading-history.js';
 import { renderHistory, renderStats } from './history-view.js';
 import { loadHistory } from '../storage/history.js';
 import { canRegister } from '../storage/judgment-registration.js';

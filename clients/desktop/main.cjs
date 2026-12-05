@@ -1,7 +1,7 @@
 const { app, BrowserWindow, Menu, shell, ipcMain, net, session } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { parseSite, safeUrl, candidates, sameOrigin, resolveConfig, RELEASE_URL } = require('./site.cjs');
+const { parseSite, safeUrl, candidates, sameOrigin, resolveConfig, probeSiteReachability, RELEASE_URL } = require('./site.cjs');
 
 let mainWindow, settingsWindow, activeSite = null, generation = 0;
 let saved;
@@ -40,6 +40,25 @@ function configureWebContents(win) {
     if (!activeSite || !sameOrigin(url, activeSite)) event.preventDefault();
   });
 }
+async function loadUrlWithOfflineFallback(win, url) {
+  let httpErrorStatus = null;
+  const onNavigate = (_event, _navUrl, httpResponseCode) => {
+    if (Number.isInteger(httpResponseCode) && httpResponseCode >= 400) httpErrorStatus = httpResponseCode;
+  };
+  win.webContents.on('did-navigate', onNavigate);
+  let timeout;
+  try {
+    await Promise.race([
+      win.loadURL(url),
+      new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Navigation timeout')), 15000); }),
+    ]);
+    if (httpErrorStatus !== null) throw new Error('HTTP ' + httpErrorStatus);
+  } finally {
+    clearTimeout(timeout);
+    win.webContents.removeListener('did-navigate', onNavigate);
+  }
+}
+
 async function loadSite({ refresh = true } = {}) {
   const token = ++generation;
   activeSite = null;
@@ -54,18 +73,16 @@ async function loadSite({ refresh = true } = {}) {
     // A manually selected website is used explicitly, never silently replaced by another origin.
     if (saved.manual && url !== saved.manual) break;
     activeSite = url;
-    let timeout;
     try {
-      const response = await net.fetch(url, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(6000), cache: 'no-store' });
-      if (response.body) await response.body.cancel();
-      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const probe = await probeSiteReachability(net.fetch.bind(net), url, AbortSignal.timeout(6000));
       if (token !== generation || mainWindow.isDestroyed()) return;
-      await Promise.race([mainWindow.loadURL(url), new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Navigation timeout')), 15000); })]);
+      if (probe.action === 'reject') throw new Error('HTTP ' + probe.status);
+      await loadUrlWithOfflineFallback(mainWindow, url);
       if (token === generation) return;
     } catch {
       if (token !== generation || mainWindow.isDestroyed()) return;
       mainWindow.webContents.stop();
-    } finally { clearTimeout(timeout); }
+    }
   }
   if (token === generation && !mainWindow.isDestroyed()) {
     activeSite = null;

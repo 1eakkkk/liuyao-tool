@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -41,6 +42,7 @@ public final class MainActivity extends Activity {
     private int generation=0, attempt=0;
     private boolean loading=false;
     private byte[] pendingExport;
+    private String pendingMime="application/json";
     private ValueCallback<Uri[]> fileCallback;
 
     @Override public void onCreate(Bundle state) {
@@ -158,21 +160,55 @@ public final class MainActivity extends Activity {
         });
         web.setDownloadListener((url,ua,disposition,mime,length)->{
             if(url.startsWith("blob:")&&activeUrl!=null&&SiteConfig.sameOrigin(activeUrl,url.substring(5))) {
-                // JSON exports are produced locally by the current site. Use a scoped web call
+                // JSON/PNG exports are produced locally by the current site. Use a scoped web call
                 // and OS file picker, not a global JavaScript-to-native interface.
                 if(pendingExport!=null) return;
-                String js="(function(){try{var x=new XMLHttpRequest();x.open('GET',"+JSONObject.quote(url)+",false);x.send();return x.responseText.length<=4000000?x.responseText:null}catch(e){return null}})()";
+                String js="(function(){try{var x=new XMLHttpRequest();x.open('GET',"+JSONObject.quote(url)
+                    +",false);x.overrideMimeType('text/plain; charset=x-user-defined');x.send();"
+                    +"if(x.status!==200&&x.status!==0)return null;var r=x.responseText;"
+                    +"if(!r||r.length>8388608)return null;var c=[],s=32768;"
+                    +"for(var i=0;i<r.length;i+=s){var p=r.slice(i,i+s),b='';"
+                    +"for(var j=0;j<p.length;j++)b+=String.fromCharCode(p.charCodeAt(j)&255);c.push(b);}"
+                    +"return JSON.stringify({t:x.getResponseHeader('Content-Type')||'',b:btoa(c.join(''))});"
+                    +"}catch(e){return null}})()";
                 web.evaluateJavascript(js,result->{
                     try {
                         Object value=new JSONTokener(result).nextValue();
                         if(!(value instanceof String)) throw new IllegalStateException();
-                        byte[] bytes=((String)value).getBytes(StandardCharsets.UTF_8);
-                        if(bytes.length>4000000) throw new IllegalStateException();
+                        JSONObject payload=new JSONObject((String)value);
+                        byte[] bytes=Base64.decode(payload.getString("b"),Base64.DEFAULT);
+                        if(bytes.length==0||bytes.length>8388608) throw new IllegalStateException();
+                        String headerMime=payload.optString("t","").split(";")[0].trim().toLowerCase();
+                        String fallbackMime=mime!=null?mime.split(";")[0].trim().toLowerCase():"";
+                        boolean hasPngMagic=bytes.length>=8&&(bytes[0]&0xff)==0x89&&bytes[1]==0x50&&bytes[2]==0x4E&&bytes[3]==0x47
+                            &&bytes[4]==0x0D&&bytes[5]==0x0A&&bytes[6]==0x1A&&bytes[7]==0x0A;
+                        boolean isPng="image/png".equals(headerMime)||"image/png".equals(fallbackMime)||hasPngMagic;
+                        String resolvedMime=isPng?"image/png":"application/json";
+                        String guessed=disposition!=null&&!disposition.isEmpty()?URLUtil.guessFileName(url,disposition,resolvedMime):"";
+                        String lowerGuessed=guessed.toLowerCase();
+                        boolean genericName=guessed.isEmpty()||"downloadfile.bin".equals(lowerGuessed)
+                            ||"download.png".equals(lowerGuessed)||"download.json".equals(lowerGuessed);
+                        String title=genericName?(isPng?"一念六爻-排盘.png":"一念六爻-卦簿备份.json"):guessed;
                         pendingExport=bytes;
-                        Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,"六爻-回答与结果反馈.json");
+                        pendingMime=resolvedMime;
+                        Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(resolvedMime).putExtra(Intent.EXTRA_TITLE,title);
                         startActivityForResult(save,SAVE_REQUEST);
                     } catch(Exception e){pendingExport=null; Toast.makeText(this,"无法导出文件，请使用浏览器。",Toast.LENGTH_LONG).show();}
                 });
+            } else if(url.startsWith("data:image/png;base64,")) {
+                if(pendingExport!=null) return;
+                try {
+                    byte[] bytes=Base64.decode(url.substring("data:image/png;base64,".length()),Base64.DEFAULT);
+                    boolean hasPngMagic=bytes.length>=8&&(bytes[0]&0xff)==0x89&&bytes[1]==0x50&&bytes[2]==0x4E&&bytes[3]==0x47
+                        &&bytes[4]==0x0D&&bytes[5]==0x0A&&bytes[6]==0x1A&&bytes[7]==0x0A;
+                    if(bytes.length>8388608||!hasPngMagic) {
+                        throw new IllegalStateException();
+                    }
+                    pendingExport=bytes;
+                    pendingMime="image/png";
+                    Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/png").putExtra(Intent.EXTRA_TITLE,"一念六爻-排盘.png");
+                    startActivityForResult(save,SAVE_REQUEST);
+                } catch(Exception e){pendingExport=null; Toast.makeText(this,"无法导出文件，请使用浏览器。",Toast.LENGTH_LONG).show();}
             } else external(url);
         });
     }

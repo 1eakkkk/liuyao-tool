@@ -50,7 +50,7 @@ export const apiRequestHeaders = provider => ({
   ...(provider.key ? { Authorization: 'Bearer ' + provider.key } : {}),
 });
 
-export async function testProviderConnection(provider, signal) {
+export async function probeProviderModels(provider, signal) {
   if (!providerReady(provider)) throw Error('请填写模型 ID 和接口所需的 Key。');
   let response;
   try {
@@ -67,5 +67,20 @@ export async function testProviderConnection(provider, signal) {
   try { result = await response.json(); }
   catch { throw Error(signal?.aborted ? '连接检测已停止或超时。' : '接口未返回有效的模型列表。'); }
   if (!Array.isArray(result?.data)) throw Error('接口未返回有效的模型列表。');
-  return result.data.some(entry => entry?.id === provider.model);
+  const models = [];
+  const seen = new Set();
+  for (const entry of result.data) {
+    const id = typeof entry?.id === 'string' ? entry.id.trim() : '';
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      models.push(id);
+      if (models.length >= 200) break;
+    }
+  }
+  return { found: models.includes(provider.model), models };
+}
+
+export async function testProviderConnection(provider, signal) {
+  const { found } = await probeProviderModels(provider, signal);
+  return found;
 }

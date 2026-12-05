@@ -1,10 +1,10 @@
 # 当前项目状态
 
-更新：2026-10-21。此页维护当前状态；完整使用方法见 [README](../README.md)，发布证据见 [当前发布记录](PRACTICAL_READING_RELEASE.md)。
+更新：2026-12-05。此页维护当前状态；完整使用方法见 [README](../README.md)，发布证据见 [当前发布记录](PRACTICAL_READING_RELEASE.md)。
 
 ## 产品范围
 
-一念六爻是个人／小圈子非盈利工具。源码在 GitHub `1eakkkk/liuyao-tool`，纯静态前端部署于 Cloudflare Worker `liuyao`，正式域名为 https://gua.1eak.me/ 。没有自建后端、账户、收费或云端历史数据库。
+一念六爻是个人／小圈子非盈利工具。源码在 GitHub `1eakkkk/liuyao-tool`，纯静态前端部署于 Cloudflare Worker `liuyao`，正式域名为 https://liuyao.1eak.me/ 。没有自建后端、账户、收费或云端历史数据库。
 
 ## 已可用
 

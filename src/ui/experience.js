@@ -2,6 +2,7 @@ import { switchTab } from './navigation.js';
 import { initializeWorkbench } from './workbench.js';
 import { bindSheet, bindSheetGrip, isBottomSheet } from './dialogs.js';
 import { renderHistory } from './history-view.js';
+import { overdueRegistrationCount } from './judgment-registration.js';
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? true;
 
@@ -121,8 +122,10 @@ export function initializeExperience() {
   const count=document.getElementById('historyCount'), badge=document.getElementById('journalBadge');
   function updateBadge() {
     const value=Number(count.textContent)||0;
+    const overdue=overdueRegistrationCount();
     badge.textContent=value>99?'99+':String(value);badge.hidden=value===0;
-    openButton.setAttribute('aria-label',value ? `卦簿，${value} 条问卦记录` : '卦簿');
+    openButton.toggleAttribute('data-has-overdue', overdue > 0);
+    openButton.setAttribute('aria-label',value ? `卦簿，${value} 条问卦记录${overdue ? `，${overdue} 条判断待复盘` : ''}` : overdue ? `卦簿，${overdue} 条判断待复盘` : '卦簿');
   }
   new MutationObserver(updateBadge).observe(count,{childList:true,characterData:true,subtree:true});updateBadge();
 

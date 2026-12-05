@@ -5,22 +5,7 @@
 <meta charset="UTF-8">
 <meta name="theme-color" content="#F2F1EC">
 <meta name="liuyao-build" content="local">
-<script>
-// Apply before paint to avoid a light flash when restoring dark mode.
-(()=>{
-  const root=document.documentElement;
-  let choice="system",accent="sage";
-  try{
-    const theme=localStorage.getItem("liuyao_theme"), color=localStorage.getItem("liuyao_accent");
-    if(["light","dark","system"].includes(theme))choice=theme;
-    if(["sage","ink","indigo","sand","cinnabar"].includes(color))accent=color;
-  }catch{}
-  root.dataset.themeChoice=choice;
-  root.dataset.theme=choice==="system"?(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches?"dark":"light"):choice;
-  root.dataset.accent=accent;
-  document.querySelector('meta[name="theme-color"]').content=root.dataset.theme==='dark'?'#111211':'#F2F1EC';
-})();
-</script>
+<script>(()=>{const r=document.documentElement;let c="system",a="sage";try{const t=localStorage.getItem("liuyao_theme"),k=localStorage.getItem("liuyao_accent");if(["light","dark","system"].includes(t))c=t;if(["sage","ink","indigo","sand","cinnabar"].includes(k))a=k;}catch{}r.dataset.themeChoice=c;r.dataset.theme=c==="system"?(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches?"dark":"light"):c;r.dataset.accent=a;document.querySelector('meta[name="theme-color"]').content=r.dataset.theme==="dark"?"#111211":"#F2F1EC";if("scrollRestoration"in history)history.scrollRestoration="manual";window.addEventListener("pageshow",()=>window.scrollTo(0,0));})();</script>
 <title>一念六爻</title>
 <meta name="description" content="三钱物理起卦 · 纳甲排盘 · 可核验依据的 AI 六爻工具">
 <link rel="canonical" href="https://liuyao.1eak.me/">
@@ -28,6 +13,7 @@
 <meta property="og:title" content="一念六爻">
 <meta property="og:description" content="三钱物理起卦 · 纳甲排盘 · 可核验依据的 AI 六爻工具">
 <meta property="og:url" content="https://liuyao.1eak.me/">
+<meta property="og:locale" content="zh_CN">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="./icons/mark.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
@@ -35,17 +21,6 @@
 <meta name="apple-mobile-web-app-title" content="一念六爻">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-<script>
-/* ==================================================================
-  移动端"打开总是停在半屏（八卦卡片那一带）而不是最顶部"的修复：
-  这是浏览器自带的"滚动位置恢复"在作怪——手机浏览器（尤其 iOS Safari/微信）
-  从"最近标签页/后台恢复"重新打开页面时，会自动把滚动条恢复到你上次关闭前
-  停留的位置，而不是回到顶部。这里关掉这个自动恢复行为，并在每次真正加载
-  完成时强制滚动到顶部，让页面始终从头图开始看，而不是停在上次看到的地方。
-================================================================== */
-if('scrollRestoration' in history){ history.scrollRestoration = 'manual'; }
-window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
-</script>
 <link rel="stylesheet" href="./src/styles/prototype.css">
 <link rel="stylesheet" href="./src/styles/site.css">
 </head>
@@ -74,7 +49,7 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
       <div class="onboard-step"><div class="num">3</div><div class="txt">同一件事继续追问，新事另起一卦。<b>历史记录保存在当前浏览器</b>，重要内容请自行复制留存。</div></div>
   <details class="casting-help" id="onboardVerification"><summary>排盘与核验口径说明</summary>
     <p class="desc"><b>程序算什么</b>　排盘沿用火珠林传统的八宫纳甲，以《增删卜易》为规则对照。浏览器计算本卦格局、四柱干支、进退神、回头生克、月破日冲与飞伏关系等。首次联网缓存后可离线看盘和释义。</p>
-    <p class="desc"><b>核对什么</b>　仓库有 1,200 多项自动化测试，覆盖排盘、规则、解读校验和页面功能。结构化解读会核对回复格式和盘面引用。</p>
+    <p class="desc"><b>核对什么</b>　仓库有 1,200 多项自动化测试，覆盖排盘、规则、解读校验和页面功能。解读过程在后台静默核对盘面引用与硬事实，支持点击爻位联动对照。</p>
     <p class="desc"><b>怎么读断语</b>　古籍短句与白话解释供对照。吉凶、应期和具体断语由人或模型结合所问综合推演。模型须说明依据和不确定之处，有流派分歧时保留不同取法的边界。</p>
   </details>
   <details class="casting-help"><summary>起卦规矩 · 使用说明</summary>
@@ -582,7 +557,7 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
       <div id="compatibleProviderFields">
       <div class="settings-field"><label for="providerBaseUrl">Base URL</label><input type="url" class="setting-input" id="providerBaseUrl" autocomplete="off" spellcheck="false" placeholder="https://example.com/v1"></div>
       <p class="ai-key-hint">若接口不是标准 /v1 路径，可直接填写完整 /chat/completions 地址。浏览器直接请求所填地址，需要目标接口支持跨域（CORS）调用。</p>
-      <div class="settings-field"><label for="providerModel">模型 ID</label><input type="text" class="setting-input" id="providerModel" autocomplete="off" spellcheck="false"></div>
+      <div class="settings-field"><label for="providerModel">模型 ID</label><input type="text" class="setting-input" id="providerModel" list="providerModelList" autocomplete="off" spellcheck="false"><datalist id="providerModelList"></datalist></div>
       <div class="settings-field"><label for="providerKey">API Key（仅保存在本机浏览器）</label><input type="password" class="setting-input" id="providerKey" autocomplete="off" spellcheck="false"></div>
       <p class="ai-key-hint">当前为自定义接口，费用以服务商账单为准。</p>
       </div>
@@ -700,7 +675,7 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
         <div class="history-heading"><h3>问卦记录</h3><span>保存在当前浏览器</span></div>
         <div class="history-search" hidden>
           <label class="visually-hidden" for="aiHistorySearch">查找问过的事</label>
-          <input type="search" class="search-input-well" id="aiHistorySearch" placeholder="输入问题关键词" autocomplete="off">
+          <input type="search" class="search-input-well" id="aiHistorySearch" placeholder="搜问题、卦名或卦宫" autocomplete="off">
           <output id="aiHistorySearchCount" aria-live="polite"></output>
         </div>
         <div class="history-toolbar" hidden>
@@ -739,9 +714,21 @@ window.addEventListener('pageshow', ()=>{ window.scrollTo(0,0); });
                 <button type="button" class="ai-btn ghost" id="cancelJournalBackupBtn">取消</button>
               </div>
             </div>
+            <details class="journal-backup-crypto" id="journalBackupCrypto">
+              <summary>口令加密选项（选填）</summary>
+              <div class="journal-backup-crypto-body">
+                <label for="journalBackupPassphrase">加密/解密口令（至少 8 位；留空则按普通明文导出）</label>
+                <input type="password" id="journalBackupPassphrase" class="setting-input" autocomplete="new-password" maxlength="128" placeholder="填写口令后点击上方导出即自动加密">
+                <button type="button" class="ai-btn ghost" id="decryptJournalBackupBtn" hidden>用口令解密并预览</button>
+              </div>
+            </details>
           </div>
         </details>
         <div class="history-list" id="historyList" hidden></div>
+        <div class="registration-due-banner" id="registrationDueBanner" hidden>
+          <span id="registrationDueText"></span>
+          <button type="button" class="ai-btn ghost" id="gotoOverdueRegistrationsBtn">去复盘</button>
+        </div>
         <details class="history-feedback registration-library" id="registrationLibrary">
           <summary><span class="registration-summary-label">判断登记 <span id="registrationCount">0</span></span></summary>
           <div id="registrationRecords"></div>

@@ -138,3 +138,26 @@ test('unified external paste-back unlocks judgment registration, outcome feedbac
   expect(followPrompt).toContain('第二步怎么做？');
   expect(followPrompt).toContain('先做一个最小可用版本');
 });
+
+test('silent fact checker catches changed hexagram and line-rule hallucinations without false positives', () => {
+  const staticCast = structuredClone(canonical);
+  staticCast.lines = staticCast.lines.map(l => ({ ...l, moving: false, changed: null }));
+  staticCast.hexagram.changed = null;
+  const wrongStaticChanged = checkReadingFacts('变卦为乾为天。', staticCast);
+  expect(wrongStaticChanged.warnings.some(w => w.includes('静卦'))).toBe(true);
+
+  const movingCast = structuredClone(canonical);
+  movingCast.hexagram.primary = { ...movingCast.hexagram.primary, name: '水风井' };
+  movingCast.hexagram.changed = { name: '地雷复' };
+  movingCast.lines[0].moving = true;
+  movingCast.lines[0].yin_yang = 'yin';
+  const wrongChanged = checkReadingFacts('变卦为坤为地。本卦为六冲卦。第1爻临月破。第2爻化进神。第3爻化回头克。', movingCast);
+  expect(wrongChanged.warnings.some(w => w.includes('变卦实际为'))).toBe(true);
+  expect(wrongChanged.warnings.some(w => w.includes('并非六冲卦'))).toBe(true);
+  expect(wrongChanged.warnings.some(w => w.includes('第 1 爻并非月破'))).toBe(true);
+  expect(wrongChanged.warnings.some(w => w.includes('第 2 爻并非化进神'))).toBe(true);
+  expect(wrongChanged.warnings.some(w => w.includes('第 3 爻并非回头克'))).toBe(true);
+
+  const safeNegation = checkReadingFacts('第1爻未月破，第2爻不化进神，变卦为六冲卦，若第3爻化回头克则需留意。', movingCast);
+  expect(safeNegation.warnings).toEqual([]);
+});

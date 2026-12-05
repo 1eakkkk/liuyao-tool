@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { safeUrl, parseSite, candidates, sameOrigin, resolveConfig, CONFIG_URL } = require('./site.cjs');
+const { safeUrl, parseSite, candidates, sameOrigin, resolveConfig, probeSiteReachability, CONFIG_URL } = require('./site.cjs');
 const current = 'https://liuyao.1eak.me/';
 test('configuration validation and fallback order', () => {
   const cfg = parseSite({ schema: 1, url: current, fallbackUrl: 'https://example.com/liuyao/' });
@@ -22,4 +22,11 @@ test('trusted remote configuration rejects errors and oversized content', async 
   assert.equal(await resolveConfig(async () => new Response('not JSON')), null);
   assert.equal(await resolveConfig(async () => new Response('x'.repeat(20_000))), null);
   assert.equal(await resolveConfig(async () => new Response('{}', { status: 404 })), null);
+});
+test('probeSiteReachability rejects redirects/4xx and falls back to offline cache on 5xx/network error', async () => {
+  assert.deepEqual(await probeSiteReachability(async () => new Response('ok', { status: 200 }), current), { action: 'allow', status: 200 });
+  assert.deepEqual(await probeSiteReachability(async () => ({ status: 302, type: 'opaqueredirect', ok: false }), current), { action: 'reject', status: 302 });
+  assert.deepEqual(await probeSiteReachability(async () => new Response('missing', { status: 404 }), current), { action: 'reject', status: 404 });
+  assert.deepEqual(await probeSiteReachability(async () => new Response('down', { status: 503 }), current), { action: 'try_offline', status: 503 });
+  assert.deepEqual(await probeSiteReachability(async () => { throw new Error('offline'); }, current), { action: 'try_offline' });
 });

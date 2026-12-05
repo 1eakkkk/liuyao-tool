@@ -1,21 +1,21 @@
 # 当前架构
 
-更新：2026-10-09。Vite 构建的原生 JavaScript 静态网站，没有服务端业务进程。旧函数位置见 [迁移映射](MIGRATION_MAP.md)，统一数据约定见 [DATA_SCHEMA](DATA_SCHEMA.md)。
+更新：2026-12-05。Vite 构建的原生 JavaScript 静态网站，没有服务端业务进程。旧函数位置见 [迁移映射](MIGRATION_MAP.md)，统一数据约定见 [DATA_SCHEMA](DATA_SCHEMA.md)。
 
 ```text
 手动录入 / Cannon 物理投掷 + 日期
                  ↓
 core 排盘 → Canonical 卦盘 → cast-store
                  ↓                 ↓
-          确定性规则标注        页面与历史快照
+     确定性规则标注（18+25类）   左盘右断与长图/链接分享
                  ↓
-       结构化会话 + 问题 + 可选公开背景
+       统一会话 + 问题 + 可选公开背景
                  ↓
-       DeepSeek API / 导出提示词并贴回
+       流式 API / 导出自然语言提示词并贴回
                  ↓
-       接收完整性、轮次与引用核对
+       静默事实核对（checkReadingFacts）
                  ↓
-       正文 + 可展开依据 → 本地历史与追问
+       正文 + 爻位联动 → 本地卦簿、备份与复盘登记
 ```
 
 ## 模块职责
@@ -25,22 +25,19 @@ core 排盘 → Canonical 卦盘 → cast-store
 | `src/app/` | 初始化、事件、共享状态、卦盘快照及重置流程 |
 | `src/core/` | 历法、纳甲排盘、Canonical 归一化、物理投掷 |
 | `src/rules/` | 从统一事实计算局部关系，独立输出规则结果，不决定吉凶 |
-| `src/ai/` | 普通解读、模型请求、费用及可选背景查询 |
-| `src/ai/output/` | 结构化上下文、消息、返回协议、接收解析与依据呈现 |
-| `src/storage/` | 设置、历史、迁移、主观反馈及判断登记 |
-| `src/ui/` | 页面组件、投掷窗口、历史、主题与表单交互 |
-| `src/styles/` | 布局、主题和响应式样式 |
+| `src/ai/` | 统一流式解读（`unified.js`）、多服务商适配、费用及可选背景查询 |
+| `src/ai/output/` | 历史结构化协议、上下文与依据呈现（保留用于旧历史兼容与离线研究） |
+| `src/pwa/` | Service Worker 离线缓存、更新提示与连通性状态 |
+| `src/storage/` | 设置、历史、迁移、卦簿备份、主观反馈及判断登记 |
+| `src/ui/` | 页面组件、投掷窗口、左盘右断、长图分享、历史及表单交互 |
+| `src/styles/` | 布局、五套主题色和响应式样式 |
 | `public/vendor/cannon.js` | 独立加载的 Cannon 0.6.2 物理引擎及许可 |
 
 程序卦盘是事实来源；规则结果不写回或另造一套卦盘。模型解释不会修改原始爻位、六亲和日期记录。可选公开背景与个人问题、卦盘事实分别传入，背景不是预测证据。
 
-## 当前结构化路径
+## 当前统一解读路径
 
-`src/ui/reading.js` 接收 API／导出／贴回／追问操作；`session.js` 准备同一卦盘和当前问题；`selection.js` 生成完整依据目录；策略 7 由 `practical.js` 提供基本规则与结构要求。API 通过 `strict-transport.js` 接收一次工具数据返回，外部 AI 回复走相同解析与呈现路径。
-
-`parse.js` 检查轮次、返回完整性和结构，当前版本不使用旧内容质量门槛拒绝整篇回答。正文可读而附带结构异常时，`view.js` 显示正文和提示，`reading-history.js` 保存同一可读内容。协议细节见 [STRUCTURED_OUTPUT](STRUCTURED_OUTPUT.md)。
-
-普通解读仍保留自己的文字请求和显示路径。旧协议代码用于历史兼容和离线研究，不代表新会话仍启用那些取法门槛。
+`src/ui/reading.js` 接收 API／导出／贴回／追问操作，底层统一由 `src/ai/unified.js` 组织排盘事实、局部规则与实战要求；兼容 DeepSeek 官方接口与 OpenAI 兼容接口流式输出，支持外部 AI 自然语言回复直接贴回，并在后台运行 `checkReadingFacts` 静默核对盘面硬事实、标注「第X爻」联动左盘。`src/ai/output/` 保留用于读取和兼容早期的结构化历史记录与离线研究，协议细节见 [STRUCTURED_OUTPUT](STRUCTURED_OUTPUT.md)。
 
 ## 运行与发布边界
 

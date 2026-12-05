@@ -9,6 +9,21 @@ const localCalendarDay=date=>`${date.getFullYear()}-${String(date.getMonth()+1).
 
 // An observation that is pending or cannot be judged is not a completed review.
 // These are workflow counts, never scores of prediction accuracy.
+export function overdueRegistrationCount(now=new Date()){
+ const data=loadRegistrations();
+ return data.writable?registrationReviewList(data.entries,'overdue',now).counts.overdue:0;
+}
+export function openOverdueRegistrations(){
+ const library=document.getElementById('registrationLibrary'),root=document.getElementById('registrationRecords');
+ if(!library||!root)return;
+ const view=libraryView(root);
+ view.filter='overdue';
+ library.open=true;
+ renderRegistrationLibrary();
+ const summary=library.querySelector(':scope > summary');
+ summary?.focus({preventScroll:true});
+ summary?.scrollIntoView({block:'nearest'});
+}
 export function registrationReviewList(entries,filter='pending',now=new Date()){
  const today=localCalendarDay(now),states=entries.map(entry=>{
   const hasResult=entry.observations.some(o=>recordedOutcomes.has(o.outcome));

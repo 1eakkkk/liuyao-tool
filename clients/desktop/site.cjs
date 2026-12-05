@@ -47,4 +47,23 @@ async function resolveConfig(fetcher, signal) {
   } catch { return null; }
 }
 
-module.exports = { CONFIG_URL, RELEASE_URL, safeUrl, parseSite, candidates, sameOrigin, resolveConfig };
+async function probeSiteReachability(fetcher, url, signal) {
+  let response;
+  try {
+    response = await fetcher(url, { method: 'GET', redirect: 'manual', signal, cache: 'no-store' });
+    if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 500)) {
+      if (response.body) await response.body.cancel().catch(() => {});
+      return { action: 'reject', status: response.status };
+    }
+    if (response.ok) {
+      if (response.body) await response.body.cancel().catch(() => {});
+      return { action: 'allow', status: response.status };
+    }
+    if (response.body) await response.body.cancel().catch(() => {});
+    return { action: 'try_offline', status: response.status };
+  } catch {
+    return { action: 'try_offline' };
+  }
+}
+
+module.exports = { CONFIG_URL, RELEASE_URL, safeUrl, parseSite, candidates, sameOrigin, resolveConfig, probeSiteReachability };

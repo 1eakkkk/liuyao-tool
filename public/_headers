@@ -1,6 +1,9 @@
 /*
   X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-WPz0KlcuerG2HJxXi72QDYKQObBtyAbrCGxgNY9QBUk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob: https: http://localhost http://localhost:* http://127.0.0.1 http://127.0.0.1:* http://[::1] http://[::1]:*; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
 
 /
   Cache-Control: no-cache

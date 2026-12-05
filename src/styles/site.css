@@ -845,3 +845,22 @@ table.ref-wide th:first-child { width:30%; }
   *,*::before,*::after,*::placeholder { animation-duration:.001ms !important; animation-delay:0ms !important; transition-duration:.001ms !important; transition-delay:0ms !important; scroll-behavior:auto !important; }
   .convo-cursor,.casting-coins-anim svg,.reading-thinking-status::before,.learning-menu[open] > .learning-nav,.select-menu,.physics-inline.is-rolling .physics-table-top > span:first-child i,.physics-results .is-done.just-settled,.physics-results .is-done.just-settled .physics-line-glyph i,.manual-preview-partial .gd-line.is-just-selected,.manual-preview-partial .gd-line.is-just-selected .gd-bar,.manual-preview-complete,.physics-quick { animation:none !important; }
 }
+.header-journal[data-has-overdue]::after {
+  content:""; position:absolute; top:6px; right:6px; width:7px; height:7px;
+  border-radius:999px; background:var(--accent-terra); pointer-events:none;
+}
+.registration-due-banner {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;
+  padding:8px 11px; border-radius:var(--r-inner); background:var(--bg-well); font-size:13px; color:var(--ink-secondary);
+}
+.journal-backup-crypto { font-size:13px; }
+.journal-backup-crypto summary { padding:5px 0; color:var(--accent); min-height:38px; }
+.journal-backup-crypto-body { display:grid; gap:8px; padding-top:6px; }
+.journal-backup-crypto-body label { font-size:12px; color:var(--ink-secondary); }
+.history-line-mention {
+  display:inline; padding:0 2px; margin:0; border:0; border-bottom:1px dashed var(--accent);
+  border-radius:3px; background:transparent; color:inherit; font:inherit; cursor:pointer; white-space:nowrap;
+}
+.history-line-row.is-linked-highlight {
+  background:var(--accent-tint); border-radius:4px;
+}

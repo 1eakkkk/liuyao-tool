@@ -1,15 +1,16 @@
 import { setAccordion } from './disclosure.js';
-import {renderRegistrationLibrary} from './judgment-registration.js';
+import { openOverdueRegistrations, overdueRegistrationCount, renderRegistrationLibrary } from './judgment-registration.js';
 import { normalizeLegacyCast, toLegacyCast } from '../core/normalize.js';
 import {upgradeOverviewText} from '../core/overview.js';
 import { buildGuaDiagramHtml, structLineToDiagram } from './plate-markup.js';
 import { spiritDotHtml, boldDateHtml, boldPillarsHtml, formatTime, escapeHtml } from './helpers.js';
 import { aiStats, historyList, historyEmpty, historyCount } from './dom.js';
 import { pillarsAndKongText } from '../ai/formatter.js';
+import { tokenizeLineMentions } from '../ai/unified.js';
 import { loadHistory, loadLifetimeStats, historyTurnsOf } from '../storage/history.js';
 import { buildDateDisplayText } from '../core/ganzhi.js';
 import { feedbackHtml } from './outcome-feedback.js';
-import { loadFeedback } from '../storage/outcome-feedback.js';
+import { loadFeedback, OUTCOMES } from '../storage/outcome-feedback.js';
 import {isUnavailableHistoryReply} from './history-scope.js';
 import { mountPlateRules } from './plate-rule-view.js';
 
@@ -18,9 +19,42 @@ let historySearchCount = null;
 function ensureHistorySearchListener(){
   historySearchInput = document.getElementById('aiHistorySearch');
   historySearchCount = document.getElementById('aiHistorySearchCount');
-  if(!historySearchInput || historySearchInput.dataset.historySearchBound === 'true') return;
-  historySearchInput.dataset.historySearchBound = 'true';
-  historySearchInput.addEventListener('input', renderHistory);
+  if(historySearchInput && historySearchInput.dataset.historySearchBound !== 'true'){
+    historySearchInput.dataset.historySearchBound = 'true';
+    historySearchInput.addEventListener('input', renderHistory);
+  }
+  if(historyList && historyList.dataset.historyLineBound !== 'true'){
+    historyList.dataset.historyLineBound = 'true';
+    historyList.addEventListener('click', event => {
+      const button = event.target.closest('button[data-action="history-line"]');
+      if(!button) return;
+      const item = button.closest('.history-item');
+      const line = Number(button.dataset.line);
+      const plate = item?.querySelector('details.history-plate');
+      if(!plate || !Number.isInteger(line) || line < 1 || line > 6) return;
+      if(!plate.open) plate.open = true;
+      for(const node of plate.querySelectorAll('.is-linked-highlight')) node.classList.remove('is-linked-highlight');
+      const row = plate.querySelector(`.history-line-row[data-history-line="${line}"]`);
+      if(row) row.classList.add('is-linked-highlight');
+      for(const col of plate.querySelectorAll('.gua-diagram-col')) {
+        const diagramLine = [...col.querySelectorAll('.gd-line')][6 - line];
+        if(diagramLine) diagramLine.classList.add('is-linked-highlight');
+      }
+      row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+  }
+  const overdueBtn = document.getElementById('gotoOverdueRegistrationsBtn');
+  if(overdueBtn && overdueBtn.dataset.overdueBound !== 'true'){
+    overdueBtn.dataset.overdueBound = 'true';
+    overdueBtn.addEventListener('click', openOverdueRegistrations);
+  }
+}
+
+function formatHistoryProseHtml(text, hasPlate) {
+  if(!hasPlate) return escapeHtml(text);
+  return tokenizeLineMentions(text).tokens.map(token => token.type === 'line'
+    ? `<button type="button" class="history-line-mention" data-action="history-line" data-line="${token.line}">${escapeHtml(token.value)}</button>`
+    : escapeHtml(token.value)).join('');
 }
 
 
@@ -46,14 +80,16 @@ function historyCastHtml(cast, ts){
   const pillarsKongHtml = boldPillarsHtml(escapeHtml(pillarsAndKongText(cast) || ('日柱：'+(cast.ganzhi||''))));
   // 逐爻明细改成一爻一行的小网格（爻位/六亲六神/纳甲五行状态+标记三列对齐），
   // 比之前挤在一整行里用全角空格隔开、窄屏上换行错位要工整得多。
-  const linesRows = (cast.lines||[]).slice().reverse().map(ln => {
+  const rawLines = (cast.lines||[]).slice().reverse();
+  const linesRows = rawLines.map((ln, idx) => {
     let tag = '';
     if(ln.是否世爻) tag += '世';
     if(ln.是否应爻) tag += '应';
     if(ln.是否动爻) tag += '动';
     if(ln.是否空亡) tag += '空';
     const tagHtml = tag ? `<span class="history-line-tag">${escapeHtml(tag)}</span>` : '';
-    return `<div class="history-line-row">
+    const lineAttr = rawLines.length === 6 ? ` data-history-line="${6 - idx}"` : '';
+    return `<div class="history-line-row"${lineAttr}>
       <span class="history-line-pos">${escapeHtml(ln.爻位||'')}</span>
       <span>${escapeHtml(ln.六亲||'')}·${spiritDotHtml(ln.六神)}${escapeHtml(ln.六神||'')}</span>
       <span>${escapeHtml(ln.纳甲||'')}${escapeHtml(ln.五行||'')}·${escapeHtml(ln.状态||'')}${tagHtml}</span>
@@ -146,8 +182,16 @@ function renderHistory(){
   if (!hasHistory && stats) stats.open = false;
   if (!hasHistory && historySearchInput) historySearchInput.value = '';
   const query = historySearchInput?.value.trim().toLocaleLowerCase() || '';
-  const list = query ? allRecords.filter(r => String(historyTurnsOf(r)[0]?.text || r.question || '').toLocaleLowerCase().includes(query)) : allRecords;
   const feedback = loadFeedback();
+  const feedbackByHistoryId = new Map(feedback.entries.map(entry => [String(entry.historyId), OUTCOMES[entry.outcome] || '']));
+  const list = query ? allRecords.filter(r => {
+    const q = String(historyTurnsOf(r)[0]?.text || r.question || '');
+    const c = r.cast;
+    const guaNames = c?.canonical ? `${c.canonical.hexagram?.primary?.name || ''} ${c.canonical.hexagram?.changed?.name || ''} ${c.canonical.display?.palace_text || ''}`
+      : `${c?.guaName || ''} ${c?.bianGuaName || ''} ${c?.palaceText || ''}`;
+    const fbLabel = feedbackByHistoryId.get(String(r.id)) || '';
+    return `${q} ${guaNames} ${fbLabel}`.toLocaleLowerCase().includes(query);
+  }) : allRecords;
   historyCount.textContent = allRecords.length;
   if(historySearchCount) historySearchCount.textContent = query ? `${list.length} / ${allRecords.length} 条` : `${allRecords.length} 条`;
   if(historyEmpty.dataset.defaultHtml === undefined) historyEmpty.dataset.defaultHtml = historyEmpty.innerHTML;
@@ -166,6 +210,8 @@ function renderHistory(){
     const plainExcerpt = [...String(answerExcerpt).replace(/<[^>]*>/g, ' ').replace(/[*#`]/g, '').replace(/\s+/g, ' ').trim()].slice(0, 120).join('');
     let followUpNumber = 0;
     let assistantCount = 0;
+    const castHtml = historyCastHtml(r.cast, r.ts);
+    const hasPlate = !!castHtml;
     const restTurnsHtml = turns.slice(1).map((t, turnIndex) => {
       const text = String(t.text || '');
       if (t.role === 'user') followUpNumber++;
@@ -175,10 +221,11 @@ function renderHistory(){
       // Split only our own archived metadata marker; never reinterpret AI prose as HTML.
       const evidenceMarker = '\n\n以下为 AI 判断；格式与引用检查不代表预测正确。规则和其来源事实不重复计为依据。';
       const evidenceStart = r.readingMode === 'structured' && t.role === 'assistant' ? text.indexOf(evidenceMarker) : -1;
-      if (evidenceStart >= 0) return `<div class="history-turn history-turn-assistant reading-prose">${labelHtml}${escapeHtml(text.slice(0, evidenceStart))}</div><details class="history-reading-evidence" data-view="turn-${turnIndex}-evidence"><summary>查看依据与补充说明</summary><div class="reading-prose">${escapeHtml(text.slice(evidenceStart).trim())}</div></details>`;
-      if (text.length <= 300) return `<div class="history-turn history-turn-${t.role}${t.role === 'assistant' ? ' reading-prose' : ''}">${labelHtml}${escapeHtml(text)}</div>`;
+      if (evidenceStart >= 0) return `<div class="history-turn history-turn-assistant reading-prose">${labelHtml}${formatHistoryProseHtml(text.slice(0, evidenceStart), hasPlate)}</div><details class="history-reading-evidence" data-view="turn-${turnIndex}-evidence"><summary>查看依据与补充说明</summary><div class="reading-prose">${escapeHtml(text.slice(evidenceStart).trim())}</div></details>`;
+      const renderedBody = t.role === 'assistant' ? formatHistoryProseHtml(text, hasPlate) : escapeHtml(text);
+      if (text.length <= 300) return `<div class="history-turn history-turn-${t.role}${t.role === 'assistant' ? ' reading-prose' : ''}">${labelHtml}${renderedBody}</div>`;
       const preview = text.replace(/\s+/g, ' ').slice(0, 100);
-      return `<details class="history-long-turn" data-view="turn-${turnIndex}"><summary>${labelHtml}<span class="history-turn-preview">${escapeHtml(preview)}…</span><span class="history-expand-label">展开全文</span><span class="history-collapse-label">收起全文</span></summary><div class="history-turn history-turn-${t.role}${t.role === 'assistant' ? ' reading-prose' : ''}">${labelHtml}${escapeHtml(text)}</div></details>`;
+      return `<details class="history-long-turn" data-view="turn-${turnIndex}"><summary>${labelHtml}<span class="history-turn-preview">${escapeHtml(preview)}…</span><span class="history-expand-label">展开全文</span><span class="history-collapse-label">收起全文</span></summary><div class="history-turn history-turn-${t.role}${t.role === 'assistant' ? ' reading-prose' : ''}">${labelHtml}${renderedBody}</div></details>`;
     }).join('');
     const isPrompt = r.type === 'prompt';
     const tagHtml = isPrompt
@@ -202,7 +249,6 @@ function renderHistory(){
     if(r.roleCustomText) customConfigParts.push(`<div class="history-turn history-custom-config"><b>当时的自定义人设：</b>${escapeHtml(r.roleCustomText)}</div>`);
     if(r.styleCustomText) customConfigParts.push(`<div class="history-turn history-custom-config"><b>当时的自定义风格：</b>${escapeHtml(r.styleCustomText)}</div>`);
     const customConfigHtml = customConfigParts.join('');
-    const castHtml = historyCastHtml(r.cast, r.ts);
     const plateHtml = castHtml ? `<details class="history-plate" data-view="plate"><summary>查看当时卦盘</summary>${castHtml}</details>` : '';
     const group = historyGroupLabel(r.ts);
     const groupHeading = group !== lastGroup ? `<h4 class="history-group-title">${group}</h4>` : '';
@@ -248,6 +294,14 @@ function renderHistory(){
   }
   renderStats();
   renderRegistrationLibrary();
+  const overdue = overdueRegistrationCount();
+  const dueBanner = document.getElementById('registrationDueBanner');
+  const dueText = document.getElementById('registrationDueText');
+  if (dueBanner && dueText) {
+    dueBanner.hidden = overdue === 0;
+    dueText.textContent = overdue ? `有 ${overdue} 条判断登记已过截止日期，待记录实际结果` : '';
+  }
+  document.getElementById('openJournalBtn')?.toggleAttribute('data-has-overdue', overdue > 0);
   if (shouldRefocus) document.querySelector('#journalBackup > summary')?.focus({preventScroll: true});
 }
 

@@ -9,6 +9,23 @@ const entries = release.entries.map(({path, integrity}) => ({url: new URL(path, 
 const staticUrls = new Set(entries.map(({url}) => url.href));
 const fingerprintedPath = new URL('./assets/', scope).pathname;
 
+async function integrityMatches(response, expected) {
+  if (!self.crypto?.subtle || typeof expected !== 'string' || !expected.startsWith('sha256-')) return false;
+  const digest = await self.crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer());
+  const bytes = new Uint8Array(digest);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return 'sha256-' + btoa(binary) === expected;
+}
+
+async function matchVerifiedFromPrior(priorCaches, href, integrity) {
+  for (const prior of priorCaches) {
+    const cached = await prior.match(href);
+    if (cached && cached.ok && await integrityMatches(cached, integrity)) return cached;
+  }
+  return null;
+}
+
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
@@ -17,9 +34,18 @@ self.addEventListener('install', event => {
       // The hosting layer can append analytics to HTML without changing the release.
       const marker = `<meta name="liuyao-build" content="${release.version}">`;
       if (!html.ok || !(await html.clone().text()).includes(marker)) throw new Error('Offline shell does not match this build');
-      await cache.addAll(entries.map(({url, integrity}) => new Request(url, {
-        cache: 'reload', credentials: 'omit', integrity,
-      })));
+      const priorNames = (await caches.keys()).filter(name => name.startsWith(cachePrefix) && name !== cacheName);
+      const priorCaches = await Promise.all(priorNames.map(name => caches.open(name)));
+      await Promise.all(entries.map(async ({url, integrity}) => {
+        const reused = await matchVerifiedFromPrior(priorCaches, url.href, integrity);
+        if (reused) {
+          await cache.put(url.href, reused);
+          return;
+        }
+        const response = await fetch(new Request(url, {cache: 'reload', credentials: 'omit', integrity}));
+        if (!response.ok) throw new Error(`Offline asset fetch failed: ${url.pathname}`);
+        await cache.put(url.href, response);
+      }));
       await cache.put(shell.href, html);
     } catch (error) {
       await caches.delete(cacheName);

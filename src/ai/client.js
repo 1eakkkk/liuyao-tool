@@ -95,7 +95,10 @@ async function callDeepSeekRaw(messages, onDelta, signal, provider = activeProvi
       let json;
       try{ json = JSON.parse(payload); }catch(e){ continue; }
       if(json.choices?.[0]?.finish_reason) finishReason=json.choices[0].finish_reason;
-      const reasoningDelta = json.choices?.[0]?.delta?.reasoning_content;
+      const deltaObj = json.choices?.[0]?.delta;
+      const reasoningDelta = typeof deltaObj?.reasoning_content === 'string'
+        ? deltaObj.reasoning_content
+        : typeof deltaObj?.reasoning === 'string' ? deltaObj.reasoning : '';
       if(reasoningDelta && options?.onReasoning){
         reasoningText += reasoningDelta;
         options.onReasoning(reasoningDelta, reasoningText);

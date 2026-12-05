@@ -12,7 +12,10 @@ import {
 } from './judgment-registration.js';
 
 const KIND = 'liuyao_journal_backup';
+const ENCRYPTED_KIND = 'liuyao_journal_backup_encrypted';
 const VERSION = 1;
+const PBKDF2_ITERATIONS = 210000;
+const ENCRYPTED_AAD = new TextEncoder().encode('liuyao_journal_backup_encrypted:v1');
 export const MAX_JOURNAL_BACKUP_BYTES = 8 * 1024 * 1024;
 const journalKeys = [LS_KEY_HISTORY, REGISTRATION_KEY, FEEDBACK_KEY];
 
@@ -294,4 +297,109 @@ export function commitJournalImport({before, writes}) {
     throw Error(restored ? '本机存储空间不足或暂不可用，原记录已保留。' : '浏览器阻止了写入和回退，请先保留备份文件并检查本机记录。');
   }
   return true;
+}
+
+function bytesToBase64(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(value) {
+  if (!text(value)) throw Error('加密备份格式无效。');
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+export function canUseBackupEncryption() {
+  return Boolean(globalThis.crypto?.subtle && typeof globalThis.crypto.getRandomValues === 'function');
+}
+
+function ensureBackupEncryption() {
+  if (!canUseBackupEncryption()) {
+    throw Error('当前非安全连接（如局域网 HTTP）无法启用浏览器本地加解密，请改用 HTTPS 或 localhost 访问，或留空口令使用明文备份。');
+  }
+}
+
+async function deriveBackupKey(passphrase, salt, iterations, usages) {
+  ensureBackupEncryption();
+  const subtle = globalThis.crypto.subtle;
+  const material = await subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  return subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    material,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    usages,
+  );
+}
+
+export function isEncryptedJournalBackup(raw) {
+  if (!text(raw) || new TextEncoder().encode(raw).length > MAX_JOURNAL_BACKUP_BYTES * 2) return false;
+  try {
+    const file = JSON.parse(raw);
+    return file?.kind === ENCRYPTED_KIND && file?.version === VERSION;
+  } catch { return false; }
+}
+
+export async function exportEncryptedJournalBackup(passphrase, now = new Date()) {
+  ensureBackupEncryption();
+  if (!text(passphrase) || passphrase.length < 8) throw Error('加密口令至少需要 8 个字符。');
+  const plain = await exportJournalBackup(now);
+  if (!plain) return null;
+  const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveBackupKey(passphrase, salt, PBKDF2_ITERATIONS, ['encrypt']);
+  const encrypted = new Uint8Array(await globalThis.crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv, additionalData: ENCRYPTED_AAD },
+    key,
+    new TextEncoder().encode(plain),
+  ));
+  return JSON.stringify({
+    kind: ENCRYPTED_KIND,
+    version: VERSION,
+    exportedAt: now.toISOString(),
+    kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations: PBKDF2_ITERATIONS, salt: bytesToBase64(salt) },
+    cipher: { name: 'AES-GCM', iv: bytesToBase64(iv), ciphertext: bytesToBase64(encrypted) },
+  });
+}
+
+export async function decryptJournalBackup(raw, passphrase) {
+  if (!text(passphrase)) throw Error('请输入备份口令。');
+  if (!text(raw) || new TextEncoder().encode(raw).length > MAX_JOURNAL_BACKUP_BYTES * 2) {
+    throw Error('加密备份文件过大或格式无效。');
+  }
+  let file;
+  try { file = JSON.parse(raw); }
+  catch { throw Error('无法读取这个 JSON 文件，请重新选择完整的备份。'); }
+  if (file?.kind !== ENCRYPTED_KIND || file?.version !== VERSION) {
+    throw Error('这不是一念六爻的加密卦簿备份。');
+  }
+  const kdf = file.kdf, cipher = file.cipher;
+  if (!object(kdf) || kdf.name !== 'PBKDF2' || kdf.hash !== 'SHA-256' ||
+      !Number.isSafeInteger(kdf.iterations) || kdf.iterations < 100_000 || kdf.iterations > 600_000 ||
+      !object(cipher) || cipher.name !== 'AES-GCM') {
+    throw Error('加密备份参数不受支持或已损坏。');
+  }
+  ensureBackupEncryption();
+  let plain;
+  try {
+    const salt = base64ToBytes(kdf.salt);
+    const iv = base64ToBytes(cipher.iv);
+    const ciphertext = base64ToBytes(cipher.ciphertext);
+    const key = await deriveBackupKey(passphrase, salt, kdf.iterations, ['decrypt']);
+    const decrypted = await globalThis.crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv, additionalData: ENCRYPTED_AAD },
+      key,
+      ciphertext,
+    );
+    plain = new TextDecoder('utf-8', { fatal: true }).decode(decrypted);
+  } catch {
+    throw Error('备份口令不正确，或加密文件已损坏。');
+  }
+  return parseJournalBackup(plain);
 }

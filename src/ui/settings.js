@@ -2,7 +2,7 @@ import { maskApiKey } from './helpers.js';
 import { interpretBtn, promptBtn, apiKeyInput, apiKeyStatus, priceHit, priceMiss, priceOutput } from './dom.js';
 import { loadModelChoice, loadPriceOverride, loadProviderSettings, saveProviderSettings } from '../storage/settings.js';
 import { PRICE_TABLES } from '../ai/config.js';
-import { activeProvider, PROVIDER_BASES, providerDisplayName, providerEndpoints, providerReady, resolveProvider, testProviderConnection } from '../ai/provider.js';
+import { activeProvider, PROVIDER_BASES, probeProviderModels, providerDisplayName, providerEndpoints, providerReady, resolveProvider } from '../ai/provider.js';
 import { isOffline, offlineMessage } from '../pwa/connectivity.js';
 
 
@@ -61,7 +61,7 @@ function unlockApiKeyInput(){
 export function initializeProviderSettings() {
   const el = id => document.getElementById(id);
   const select = el('aiProviderSelect'), base = el('providerBaseUrl');
-  const model = el('providerModel'), key = el('providerKey');
+  const model = el('providerModel'), modelList = el('providerModelList'), key = el('providerKey');
   const feedback = el('providerFeedback'), test = el('testProviderBtn');
   let saved;
   function updateDraftStatus() {
@@ -81,6 +81,7 @@ export function initializeProviderSettings() {
     el('priceOverrideGroup').hidden = !official;
     base.value = saved?.baseUrl || PROVIDER_BASES[select.value];
     model.value = saved?.model || '';
+    modelList?.replaceChildren();
     key.value = '';
     key.placeholder = saved?.key ? '已保存，留空沿用' : '本机接口无鉴权时可留空';
     feedback.textContent = '';
@@ -103,6 +104,7 @@ export function initializeProviderSettings() {
   base.addEventListener('input', () => {
     key.value = '';
     key.placeholder = '请输入此地址对应的 Key';
+    modelList?.replaceChildren();
   });
   for (const input of [base, model, key, apiKeyInput]) input.addEventListener('input', updateDraftStatus);
   el('saveProviderBtn').addEventListener('click', () => {
@@ -128,8 +130,15 @@ export function initializeProviderSettings() {
     feedback.textContent = '正在读取模型列表…';
     try {
       const { provider } = draft();
-      const found = await testProviderConnection(provider, controller.signal);
-      feedback.textContent = `模型列表可访问。${found ? '已找到所填模型。' : '列表未找到所填模型。'} 此检测不验证生成权限。`;
+      const { found, models } = await probeProviderModels(provider, controller.signal);
+      if (modelList) {
+        modelList.replaceChildren(...models.map(id => {
+          const opt = document.createElement('option');
+          opt.value = id;
+          return opt;
+        }));
+      }
+      feedback.textContent = `模型列表可访问。${found ? '已找到所填模型。' : `列表未找到所填模型（已载入 ${models.length} 个可选模型 ID）。`} 此检测不验证生成权限。`;
     } catch (error) { feedback.textContent = isOffline() ? offlineMessage : error.message; }
     finally { clearTimeout(timer); probe = null; test.disabled = false; }
   });

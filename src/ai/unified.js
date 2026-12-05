@@ -215,6 +215,17 @@ export function checkReadingFacts(text, canonical) {
     if (!seen.has(msg)) { seen.add(msg); warnings.push(msg); }
   };
 
+  const plateRules = evaluatePlateRules(canonical);
+  const primaryCodes = new Set(plateRules.primary.map(f => f.code));
+  const lineRuleCodes = new Map();
+  for (const fact of plateRules.lines) {
+    if (!lineRuleCodes.has(fact.position)) lineRuleCodes.set(fact.position, new Set());
+    lineRuleCodes.get(fact.position).add(fact.code);
+  }
+  const hasMoving = canonical.lines.some(l => l.moving);
+  const allMoving = canonical.lines.every(l => l.moving);
+  const localNegated = /(?:并非|不是|并无|没有|不看)/;
+
   const clauses = text.match(/[^。；;！？!?\n]+[。；;！？!?\n]?/g) || [];
   const skipClause = /[？?]|请(?:问|确认|核对)|能否|[“”"‘’]|如果|假如|假设|若|并非|不是|并不|不一定|不能说|是否|未必/;
   const skipLineScope = /变卦|之卦|伏神|互卦|错卦|综卦/;
@@ -230,16 +241,33 @@ export function checkReadingFacts(text, canonical) {
       }
     }
 
+    // 1b. Changed hexagram name & static-hexagram changed-name hallucination
+    if (!localNegated.test(clause)) {
+      for (const m of clause.matchAll(/(?:变卦|之卦)(?:为|是|名|得|化为|变成)[「『“]?([\u4e00-\u9fa5]{2,5})[」』”]?/g)) {
+        const name = m[1];
+        if (!STANDARD_64_GUA_NAMES.has(name)) continue;
+        if (!hasMoving && name !== canonical.hexagram?.primary?.name) {
+          addWarning(`本卦无动爻（静卦），并无变卦「${name}」`);
+        } else if (hasMoving && canonical.hexagram?.changed?.name && name !== canonical.hexagram.changed.name) {
+          addWarning(`变卦实际为「${canonical.hexagram.changed.name}」，上文「${name}」可能有出入`);
+        }
+      }
+    }
+
     if (skipLineScope.test(clause)) continue;
 
-    // 2. All static / all moving
-    const hasMoving = canonical.lines.some(l => l.moving);
-    const allMoving = canonical.lines.every(l => l.moving);
+    // 2. All static / all moving / primary six-clashes / primary six-combinations
     if (/六爻(?:皆|全|均|都)静|(?:此卦|本卦)(?:为|是)静卦/.test(clause) && hasMoving) {
       addWarning('本卦存在动爻，并非静卦');
     }
     if (/六爻(?:皆|全|均|都)动/.test(clause) && !allMoving) {
       addWarning('本卦并非六爻皆动');
+    }
+    if (/本卦(?:为|是|属)六冲卦/.test(clause) && !primaryCodes.has('six-clashes') && canonical.hexagram?.primary?.name) {
+      addWarning(`本卦「${canonical.hexagram.primary.name}」并非六冲卦`);
+    }
+    if (/本卦(?:为|是|属)六合卦/.test(clause) && !primaryCodes.has('six-combinations') && canonical.hexagram?.primary?.name) {
+      addWarning(`本卦「${canonical.hexagram.primary.name}」并非六合卦`);
     }
 
     // 3. Shi / Ying line positions
@@ -285,6 +313,25 @@ export function checkReadingFacts(text, canonical) {
           }
           if (/^[^，。；;]{0,6}(?:旬空|落空|空亡)/.test(tail) && !line.is_kongwang) {
             addWarning(`第 ${token.line} 爻并未旬空，请以左侧排盘为准`);
+          }
+          const localNeg = /^[^，。；;]{0,6}(?:不|未|非|无|没|免)/.test(tail);
+          if (!localNeg) {
+            const codes = lineRuleCodes.get(token.line) || new Set();
+            if (/^[^，。；;]{0,6}(?:临|逢|遭|受|为|属)?月破/.test(tail) && !codes.has('month-clash')) {
+              addWarning(`第 ${token.line} 爻并非月破，请以左侧排盘为准`);
+            }
+            if (/^[^，。；;]{0,8}化进神/.test(tail) && !codes.has('advance')) {
+              addWarning(`第 ${token.line} 爻并非化进神，请以左侧排盘为准`);
+            }
+            if (/^[^，。；;]{0,8}化退神/.test(tail) && !codes.has('retreat')) {
+              addWarning(`第 ${token.line} 爻并非化退神，请以左侧排盘为准`);
+            }
+            if (/^[^，。；;]{0,8}回头生/.test(tail) && !codes.has('return-generate')) {
+              addWarning(`第 ${token.line} 爻并非回头生，请以左侧排盘为准`);
+            }
+            if (/^[^，。；;]{0,8}回头克/.test(tail) && !codes.has('return-control')) {
+              addWarning(`第 ${token.line} 爻并非回头克，请以左侧排盘为准`);
+            }
           }
         }
       }

@@ -53,11 +53,23 @@ for (const [file, expected] of Object.entries(PWA_ICONS)) {
 const pwa = pwaBuildOutput('dist');
 assert.equal(fs.readFileSync('dist/sw.js', 'utf8'), pwa.worker, 'Worker must describe this exact dist');
 assert.equal(fs.readFileSync('dist/index.html', 'utf8'), pwa.html, 'Offline HTML must carry the matching release marker');
+const inlineScripts = [...pwa.html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+  .filter(([, attrs]) => !/\bsrc\s*=/i.test(attrs))
+  .map(([, , body]) => body);
+assert.equal(inlineScripts.length, 1, 'Expected exactly one inline bootstrap script');
+assert(!/[\r\n]/.test(inlineScripts[0]), 'Inline bootstrap script must be single-line to keep CSP hash stable across CRLF/LF');
+const expectedCspHash = `'sha256-${createHash('sha256').update(inlineScripts[0], 'utf8').digest('base64')}'`;
+const headersText = fs.readFileSync('dist/_headers', 'utf8');
+assert(headersText.includes(expectedCspHash), `dist/_headers CSP missing inline script hash ${expectedCspHash}`);
+assert(headersText.includes("connect-src 'self' blob: https:"), 'dist/_headers CSP must allow blob: and https: in connect-src');
+const mainJs = artifacts.filter(item => /^assets\/index-[^/]+\.js$/.test(item.path));
+assert.equal(mainJs.length, 1, 'Expected single main index JS bundle');
+assert(mainJs[0].bytes < 290_000, `Main JS bundle unexpectedly large: ${mainJs[0].bytes} bytes`);
 fs.mkdirSync('test-results', { recursive: true });
 fs.writeFileSync('test-results/release-manifest.json', JSON.stringify({
   createdAt: new Date().toISOString(),
   sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
   workingTreeDirty: !!execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim(),
-  mode: 'practical-reading-7-strict-transport-legacy-history-no-corpus-import', artifacts,
+  mode: 'unified-streaming-prose-silent-fact-check-legacy-history-no-corpus-import', artifacts,
 }, null, 2) + '\n');
 console.log(`Stable release boundary passed; ${artifacts.length} assets recorded in test-results/release-manifest.json`);

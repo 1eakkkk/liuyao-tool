@@ -1,13 +1,14 @@
 import {
-  MAX_JOURNAL_BACKUP_BYTES, commitJournalImport, exportJournalBackup, parseJournalBackup, previewJournalImport,
+  MAX_JOURNAL_BACKUP_BYTES, canUseBackupEncryption, commitJournalImport, decryptJournalBackup,
+  exportEncryptedJournalBackup, exportJournalBackup, isEncryptedJournalBackup, parseJournalBackup, previewJournalImport,
 } from '../storage/journal-backup.js';
 import { HISTORY_MAX } from '../storage/history.js';
 import { downloadJson } from './helpers.js';
 
-function backupFilename(date) {
+function backupFilename(date, encrypted = false) {
   const two = value => String(value).padStart(2, '0');
   const day = date.getFullYear() + two(date.getMonth() + 1) + two(date.getDate());
-  return `liuyao-backup-${day}-${two(date.getHours())}${two(date.getMinutes())}.json`;
+  return `liuyao-backup-${encrypted ? 'encrypted-' : ''}${day}-${two(date.getHours())}${two(date.getMinutes())}.json`;
 }
 
 export function bindJournalBackup(renderHistory) {
@@ -23,19 +24,25 @@ export function bindJournalBackup(renderHistory) {
   const confirm = document.getElementById('confirmJournalBackupBtn');
   const cancel = document.getElementById('cancelJournalBackupBtn');
   const legacy = document.getElementById('openLegacyRegistrationImportBtn');
-  let selection = 0, pending = null;
+  const cryptoFold = document.getElementById('journalBackupCrypto');
+  const passphraseInput = document.getElementById('journalBackupPassphrase');
+  const decryptButton = document.getElementById('decryptJournalBackupBtn');
+  let selection = 0, pending = null, pendingEncryptedRaw = null;
 
   function report(message = '', error = false) {
     status.textContent = message;
     status.dataset.tone = error ? 'error' : '';
   }
 
-  function reset() {
+  function reset({ keepPassphrase = false } = {}) {
     selection++;
     pending = null;
+    pendingEncryptedRaw = null;
     fileInput.value = '';
     fileName.textContent = '';
     preview.hidden = legacy.hidden = true;
+    if (decryptButton) decryptButton.hidden = true;
+    if (!keepPassphrase && passphraseInput) passphraseInput.value = '';
     report();
   }
 
@@ -69,36 +76,92 @@ export function bindJournalBackup(renderHistory) {
   exportButton.addEventListener('click', async () => {
     exportButton.disabled = true;
     try {
-      const now = new Date(), raw = await exportJournalBackup(now);
+      const now = new Date();
+      const passphrase = passphraseInput?.value || '';
+      const raw = passphrase ? await exportEncryptedJournalBackup(passphrase, now) : await exportJournalBackup(now);
       if (!raw) report('当前暂无可备份的记录。');
       else {
-        downloadJson(raw, backupFilename(now));
-        report('已生成卦簿备份文件。');
+        downloadJson(raw, backupFilename(now, Boolean(passphrase)));
+        report(passphrase ? '已生成口令加密的卦簿备份文件。' : '已生成卦簿备份文件。');
       }
     } catch (error) { report(error.message, true); }
     finally { exportButton.disabled = false; }
   });
 
+  async function inspectBackupText(rawText, current) {
+    if (isEncryptedJournalBackup(rawText)) {
+      if (!canUseBackupEncryption()) {
+        report('此备份已加密，但当前非安全连接（非 HTTPS / localhost）无法启用浏览器解密，请改用 HTTPS 或 localhost 打开本站后再恢复。', true);
+        return;
+      }
+      const passphrase = passphraseInput?.value || '';
+      if (!passphrase) {
+        pendingEncryptedRaw = rawText;
+        if (cryptoFold) cryptoFold.open = true;
+        if (decryptButton) decryptButton.hidden = false;
+        report('此备份已加密，请输入口令后点击「用口令解密并预览」。');
+        passphraseInput?.focus({ preventScroll: true });
+        return;
+      }
+      const data = await decryptJournalBackup(rawText, passphrase);
+      if (current !== selection) return;
+      pendingEncryptedRaw = null;
+      if (decryptButton) decryptButton.hidden = true;
+      const plan = await previewJournalImport(data);
+      if (current === selection) showPlan(data, plan);
+      return;
+    }
+    const data = await parseJournalBackup(rawText);
+    if (current !== selection) return;
+    if (!data) {
+      legacy.hidden = false;
+      report('这是旧版判断登记备份，请使用原有登记导入入口。');
+      return;
+    }
+    const plan = await previewJournalImport(data);
+    if (current === selection) showPlan(data, plan);
+  }
+
   choose.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files[0];
     if (!file) return;
-    reset();
+    reset({ keepPassphrase: true });
     const current = selection;
     fileName.textContent = file.name;
     report('正在读取备份…');
     try {
-      if (file.size > MAX_JOURNAL_BACKUP_BYTES) throw Error('备份文件不能超过 8 MB。');
-      const data = await parseJournalBackup(await file.text());
+      if (file.size > MAX_JOURNAL_BACKUP_BYTES * 2) throw Error('备份文件不能超过 16 MB。');
+      const rawText = await file.text();
       if (current !== selection) return;
-      if (!data) {
-        legacy.hidden = false;
-        report('这是旧版判断登记备份，请使用原有登记导入入口。');
-        return;
+      if (!isEncryptedJournalBackup(rawText) && new TextEncoder().encode(rawText).length > MAX_JOURNAL_BACKUP_BYTES) {
+        throw Error('备份文件不能超过 8 MB。');
       }
-      const plan = await previewJournalImport(data);
-      if (current === selection) showPlan(data, plan);
+      await inspectBackupText(rawText, current);
     } catch (error) { if (current === selection) report(error.message, true); }
+  });
+
+  decryptButton?.addEventListener('click', async () => {
+    if (!pendingEncryptedRaw) return;
+    const current = selection;
+    decryptButton.disabled = true;
+    report('正在解密备份…');
+    try {
+      await inspectBackupText(pendingEncryptedRaw, current);
+    } catch (error) {
+      if (current === selection) {
+        report(error.message, true);
+        passphraseInput?.focus({ preventScroll: true });
+      }
+    } finally {
+      if (decryptButton.isConnected) decryptButton.disabled = false;
+    }
+  });
+
+  cryptoFold?.addEventListener('toggle', () => {
+    if (cryptoFold.open && !canUseBackupEncryption()) {
+      report('当前非安全连接（非 HTTPS / localhost）不支持口令加密，请留空口令导出明文或改用 HTTPS / localhost 访问。', true);
+    }
   });
 
   cancel.addEventListener('click', () => {
