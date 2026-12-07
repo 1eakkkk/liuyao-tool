@@ -29,7 +29,8 @@ const files = fs.readdirSync('dist', { recursive: true }).filter(name => fs.stat
 const allowed = /^(index\.html|_headers|vendor\/cannon\.js|assets\/[^/]+\.(js|css)|assets\/casting-coins-[\w-]+\.webp|assets\/Noto(?:Sans|Serif)SC(?:UI)?-[\w-]+\.woff2|fonts\/Noto(?:Sans|Serif)SC-OFL\.txt|sw\.js|manifest\.webmanifest|icons\/mark\.svg)$/;
 const artifacts = files.map(name => {
   const relative = name.replaceAll('\\', '/');
-  assert(allowed.test(relative) || Object.hasOwn(PWA_ICONS, relative), `Unexpected release asset: ${relative}`);
+  const wechatVerification = relative === 'ba177d4316cecba0822c132fdf64041b.txt';
+  assert(allowed.test(relative) || Object.hasOwn(PWA_ICONS, relative) || wechatVerification, `Unexpected release asset: ${relative}`);
   const bytes = fs.readFileSync(path.join('dist', name));
   return { path: relative, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
 });
