@@ -159,15 +159,19 @@ async function offlineFlow(browser, engine, fixture) {
 
     await button(page, 'openJournalBtn').click();
     await expectText(page, 'historyList', '离线时可以如何整理这个计划');
-    await page.locator('#journalBackup > summary').click();
+    await page.locator('#journalBackupBtn').click();
     const download = page.waitForEvent('download');
     await button(page, 'exportJournalBackupBtn').click();
     const exported = await fs.readFile(await (await download).path());
     await button(page, 'clearHistoryBtn').click();
     await button(page, 'confirmOkBtn').click();
+    await button(page, 'journalBackBtn').click();
     await button(page, 'historyEmpty').waitFor();
+    await button(page, 'journalBackupBtn').click();
     await button(page, 'journalBackupFile').setInputFiles({name: 'offline.json', mimeType: 'application/json', buffer: exported});
     await button(page, 'confirmJournalBackupBtn').click();
+    await expectText(page, 'journalBackupStatus', '已合并');
+    await button(page, 'journalBackBtn').click();
     await expectText(page, 'historyList', '离线时可以如何整理这个计划');
     await button(page, 'closeJournalBtn').click();
 

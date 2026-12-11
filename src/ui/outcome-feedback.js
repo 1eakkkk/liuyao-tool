@@ -39,7 +39,7 @@ export function bindFeedback(list, render, toast) {
   list.addEventListener('click', async e => {
     const button = e.target.closest('[data-action]');
     if (!button?.dataset.action.startsWith('feedback-')) return;
-    const item = button.closest('.history-item'), id = item?.dataset.id;
+    const item = button.closest('.history-item, .history-detail'), id = item?.dataset.id;
     if (button.dataset.action === 'feedback-export') {
       const entry = loadFeedback().entries.find(f => f.historyId === id);
       if (!entry) return;

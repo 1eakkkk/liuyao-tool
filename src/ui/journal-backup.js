@@ -201,5 +201,8 @@ export function bindJournalBackup(renderHistory) {
     library.open = instructions.open = true;
     requestAnimationFrame(() => instructions.querySelector('summary').focus());
   });
-  journal.addEventListener('close', reset);
+  journal.addEventListener('journal:leave-backup', () => {
+    reset();
+    if (cryptoFold) cryptoFold.open = false;
+  });
 }

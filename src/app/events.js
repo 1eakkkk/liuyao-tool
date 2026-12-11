@@ -10,7 +10,7 @@ import { isSameQuestion, checkCastQuota, guardBeforeCast } from '../app/question
 import { castInputFromEvent, performBackgroundCast, performCast, performQuickCast } from '../ui/physics-view.js';
 import { renderCastCalendarSummary, renderCastQuota, renderPlate, renderPlateFromCastData } from '../ui/casting-view.js';
 import { resetConversation } from '../app/conversation.js';
-import { renderStats, renderHistory } from '../ui/history-view.js';
+import { renderStats, renderHistory, returnToJournalList } from '../ui/history-view.js';
 import { bindFeedback } from '../ui/outcome-feedback.js';
 import { bindJournalBackup } from '../ui/journal-backup.js';
 import { tabButtons, switchTab } from '../ui/navigation.js';
@@ -21,7 +21,7 @@ import { syncSelects } from '../ui/selects.js';
 import { initializeProviderSettings, updateApiKeyStatus, refreshPriceOverridePlaceholders, fillPriceOverrideInputs, lockApiKeyInput, unlockApiKeyInput } from '../ui/settings.js';
 import { showToast, showConfirm, ONBOARD_KEY, updateOnboardFade, openOnboard, closeOnboard, bindSheet, bindSheetGrip } from '../ui/dialogs.js';
 import { bindCharCounter } from '../ui/helpers.js';
-import { svg, dayGanzhiSelect, dayLookupDateInput, castBtn, plateWrap, castModeToggle, systemCastPanel, manualCastPanel, manualCastBtn, onboardCloseBtn, helpFab, onboardScroll, questionInput, questionCharCounter, interpretBtn, aiStatus, promptBtn, followUpCharCounter, stopGenBtn, toggleSettingsBtn, aiSettings, apiKeyInput, saveKeyBtn, clearKeyBtn, styleSelect, customStyleWrap, customStyleInput, roleSelect, roleHint, customRoleWrap, customRoleInput, effortSelect, modelSelect, priceHit, priceMiss, priceOutput, savePriceOverrideBtn, resetPriceOverrideBtn, gotoAiTabBtn, historyList, clearHistoryBtn } from '../ui/dom.js';
+import { svg, dayGanzhiSelect, dayLookupDateInput, castBtn, plateWrap, castModeToggle, systemCastPanel, manualCastPanel, manualCastBtn, onboardCloseBtn, helpFab, onboardScroll, questionInput, questionCharCounter, interpretBtn, aiStatus, promptBtn, followUpCharCounter, stopGenBtn, toggleSettingsBtn, aiSettings, apiKeyInput, saveKeyBtn, clearKeyBtn, styleSelect, customStyleWrap, customStyleInput, roleSelect, roleHint, customRoleWrap, customRoleInput, effortSelect, modelSelect, priceHit, priceMiss, priceOutput, savePriceOverrideBtn, resetPriceOverrideBtn, gotoAiTabBtn, historyPanel, clearHistoryBtn } from '../ui/dom.js';
 import { LS_KEY_CAST_LOG, configureQuotaNotifications, logCastEvent } from '../storage/cast-log.js';
 import { LS_KEY_HISTORY, loadHistory, saveHistory, LS_KEY_LIFETIME_STATS, clearLifetimeStats } from '../storage/history.js';
 import { loadRoleChoice, saveRoleChoice, loadCustomRole, saveCustomRole, loadModelChoice, saveModelChoice, savePriceOverride, clearPriceOverride, loadApiKey, saveApiKey, clearApiKey, loadStyleChoice, saveStyleChoice, loadCustomStyle, saveCustomStyle, loadEffortChoice, saveEffortChoice } from '../storage/settings.js';
@@ -34,7 +34,7 @@ import { BAGUA, WX, JIAZI60 } from '../core/constants.js';
 
 export function initializeApp(){
   configureStorageNotifications(showToast);
-  bindFeedback(historyList, renderHistory, showToast);
+  bindFeedback(document.getElementById('journalDetail'), renderHistory, showToast);
   bindJournalBackup(renderHistory);
   configureQuotaNotifications(renderCastQuota);
 /* ==================================================================
@@ -514,24 +514,23 @@ clearKeyBtn.addEventListener('click', ()=>{
   showToast('Key 已清除，可以重新粘贴新的了');
 });
 
-historyList.addEventListener('click', async (e)=>{
-  const actionEl = e.target.closest('[data-action]');
-  if(!actionEl) return;
-  const item = e.target.closest('.history-item');
-  const id = item?.dataset.id;
-  if(actionEl.dataset.action === 'toggle'){
-    item.classList.toggle('expanded');
-    actionEl.setAttribute('aria-expanded', String(item.classList.contains('expanded')));
-    setAccordion(item.querySelector('.history-fold'), item.classList.contains('expanded'));
-  }else if(actionEl.dataset.action === 'delete'){
-    actionEl.focus({preventScroll:true});
-    if(!(await showConfirm('删除这条解读记录？删除后无法恢复。已保存的判断登记与结果反馈会保留，可在「判断登记」中导出。',{title:'删除记录',okText:'删除',cancelText:'保留'}))) return;
-    const list = loadHistory().filter(r => String(r.id) !== id);
-    if(!saveHistory(list)){showToast('删除失败，请稍后再试','error');return;}
-    document.dispatchEvent(new CustomEvent('history:deleted',{detail:{id}}));
-    renderHistory();
-    showToast('已删除这条记录');
+document.getElementById('journalMore').addEventListener('click', async event => {
+  const button = event.target.closest('[data-action=delete]');
+  if (!button) return;
+  const id = document.getElementById('journalDetail').dataset.id;
+  button.focus({preventScroll:true});
+  const ok = await showConfirm('删除这条解读记录？已保存的判断登记与结果反馈会保留。', {
+    title:'删除记录', okText:'删除', cancelText:'保留',
+  });
+  if (!ok) return;
+  if (!saveHistory(loadHistory().filter(record => String(record.id) !== id))) {
+    showToast('删除失败，请稍后再试', 'error');
+    return;
   }
+  returnToJournalList();
+  document.dispatchEvent(new CustomEvent('history:deleted', {detail:{id}}));
+  renderHistory();
+  showToast('已删除这条记录');
 });
 
 clearHistoryBtn.addEventListener('click', async ()=>{

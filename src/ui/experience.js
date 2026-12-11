@@ -1,7 +1,7 @@
 import { switchTab } from './navigation.js';
 import { initializeWorkbench } from './workbench.js';
-import { bindSheet, bindSheetGrip, isBottomSheet } from './dialogs.js';
-import { renderHistory } from './history-view.js';
+import { bindSheet, isBottomSheet } from './dialogs.js';
+import { dismissJournalLayer, initializeJournalViews, openJournalRecord, renderHistory, resetJournalView } from './history-view.js';
 import { overdueRegistrationCount } from './judgment-registration.js';
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? true;
@@ -49,75 +49,62 @@ export function initializeExperience() {
   const search=document.getElementById('aiHistorySearch');
   const openButton=document.getElementById('openJournalBtn');
   const closeButton=document.getElementById('closeJournalBtn');
-  const journalBody=dialog.querySelector('.journal-body');
-  let journalTrigger=openButton, journalScroll=0;
+  let journalTrigger = openButton;
   const sheet = bindSheet(dialog, () => {
     if (journalTrigger.getClientRects().length) journalTrigger.focus({preventScroll:true});
-  }, { onBeforeClose: captureJournalView });
-  const readingScroll=new Map();
-  function captureJournalView(){
-    journalScroll=journalBody.scrollTop;
-    panel.querySelectorAll('.history-item[data-id]').forEach(item=>{
-      const body=item.querySelector('.history-item-body');
-      if(body)readingScroll.set(item.dataset.id,body.scrollTop);
-    });
-  }
-  function restoreJournalView(){
-    panel.querySelectorAll('.history-item[data-id]').forEach(item=>{
-      const body=item.querySelector('.history-item-body');
-      if(body&&readingScroll.has(item.dataset.id))body.scrollTop=readingScroll.get(item.dataset.id);
-    });
-    journalBody.scrollTop=journalScroll;
-  }
-  function showJournal(trigger) {
-    journalTrigger=trigger || journalTrigger;
-    panel.classList.add('open');
-    openButton.setAttribute('aria-expanded','true');
-    sheet.open();
-    document.getElementById('journalFeedback').textContent='';
-    const focusTarget=journalScroll>0 || isBottomSheet() || !search.getClientRects().length ? closeButton : search;
-    focusTarget.focus({preventScroll:true});
-    restoreJournalView();
-  }
-  function closeJournal(options) {
-    if (!dialog.classList.contains('sheet-visible')) return;
-    sheet.close(options);
-  }
-  openButton.addEventListener('click',()=>{
-    renderHistory();
-    showJournal(openButton);
   });
-  closeButton.addEventListener('click',() => closeJournal());
-  bindSheetGrip(dialog, closeJournal);
+  initializeJournalViews();
+
+  function showJournal(trigger) {
+    journalTrigger = trigger;
+    panel.classList.add('open');
+    openButton.setAttribute('aria-expanded', 'true');
+    resetJournalView();
+    renderHistory();
+    sheet.open();
+    document.getElementById('journalFeedback').textContent = '';
+    const focus = isBottomSheet() || search.closest('[hidden]') ? closeButton : search;
+    focus.focus({preventScroll:true});
+  }
+
+  openButton.addEventListener('click', () => showJournal(openButton));
+  closeButton.addEventListener('click', () => sheet.close());
+  dialog.querySelector('[data-action=close-journal]').addEventListener('click', () => sheet.close());
   const registration = document.getElementById('openReadingRegistrationBtn');
   registration.addEventListener('click', () => {
-    const row = () => [...panel.querySelectorAll('.history-item')].find(item => item.dataset.id === registration.dataset.historyId);
-    renderHistory();
-    if (!row() && search.value) {
-      search.value = '';
-      renderHistory();
-    }
-    const item = row();
-    const form = item?.querySelector('details[data-view="registration"]');
-    if (!form) return;
     showJournal(registration);
-    const head = item.querySelector('.history-item-head');
-    if (head.getAttribute('aria-expanded') === 'false') head.click();
-    form.closest('details[data-view="feedback"]').open = true;
-    form.open = true;
-    const summary = form.querySelector('summary');
-    summary.focus({preventScroll:true});
-    summary.scrollIntoView({block:'nearest'});
+    openJournalRecord(registration.dataset.historyId, 'review');
   });
-  dialog.addEventListener('keydown',event=>{
-    // A search input consumes Escape before the dialog's native cancel action.
-    // Handle it here, while leaving an open select menu's first Escape alone.
-    const confirmation=document.getElementById('confirmOverlay');
-    if(confirmation && (confirmation.classList.contains('is-open') || confirmation.style.display!=='none')) return;
-    if(event.key==='Escape' && !event.defaultPrevented){event.preventDefault();closeJournal();}
-  });
-  dialog.addEventListener('close',()=>{
-    panel.classList.remove('open');openButton.setAttribute('aria-expanded','false');
+
+  function duringConfirmation() {
+    return dialog.querySelector('#confirmOverlay')?.style.display === 'flex';
+  }
+
+  dialog.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (duringConfirmation()) {
+      event.preventDefault(); // The confirmation handler consumes the key and returns focus.
+      return;
+    }
+    if (document.querySelector('.select-menu')) return;
+    event.preventDefault();
+    if (!dismissJournalLayer()) sheet.close();
+  }, true);
+
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (duringConfirmation()) {
+      event.stopImmediatePropagation();
+      document.getElementById('confirmCancelBtn').click();
+    } else if (dismissJournalLayer()) {
+      event.stopImmediatePropagation();
+    }
+  }, true);
+
+  dialog.addEventListener('close', () => {
+    resetJournalView();
+    panel.classList.remove('open');
+    openButton.setAttribute('aria-expanded', 'false');
   });
   const count=document.getElementById('historyCount'), badge=document.getElementById('journalBadge');
   function updateBadge() {

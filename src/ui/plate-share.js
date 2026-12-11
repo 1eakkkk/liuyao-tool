@@ -263,7 +263,7 @@ function initializePlateImage() {
   include.addEventListener('click', () => {
     const enabled = include.classList.toggle('on');
     include.setAttribute('aria-checked', String(enabled));
-    draw({ keepPreview: true });
+    draw({ keepPreview: enabled });
   });
   retry.addEventListener('click', () => draw());
   copy.addEventListener('click', async () => {

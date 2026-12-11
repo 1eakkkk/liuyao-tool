@@ -83,6 +83,12 @@ async function inspect(page, scopeSelector) {
         const icon = node.querySelector(':scope > .acc-plus');
         if ((css(icon).transform !== 'none') !== node.parentElement.open) issues.add('fold icon state ' + label(node.parentElement));
       }
+      if (node.matches('summary') && node.querySelector(':scope > .journal-chevron')) {
+        const icon = node.querySelector(':scope > .journal-chevron');
+        if (node.querySelector('.acc-plus') || (new DOMMatrixReadOnly(css(icon).transform).a < 0) !== node.parentElement.open) {
+          issues.add('journal arrow state ' + label(node.parentElement));
+        }
+      }
       if (node.matches('button.disclosure-trigger')) {
         const icon = node.querySelector(':scope > .acc-plus');
         const duplicate = !['none', 'normal'].includes(getComputedStyle(node, '::after').content);
@@ -91,7 +97,7 @@ async function inspect(page, scopeSelector) {
         }
       }
     }
-    for (const row of scope.querySelectorAll('.ai-row,.prompt-actions,.plate-copy-actions,.cast-next-actions,.plate-image-actions,.plate-image-privacy,.journal-backup-actions,.confirm-actions,.onboard-actions,.day-lookup-row,.physics-footer,.history-panel,.plate-rule-row,.plate-rule-explainer-head')) {
+    for (const row of scope.querySelectorAll('.ai-row,.prompt-actions,.plate-copy-actions,.cast-next-actions,.plate-image-actions,.plate-image-privacy,.journal-backup-actions,.confirm-actions,.onboard-actions,.day-lookup-row,.physics-footer,.history-panel,.journal-popover header,.plate-rule-row,.plate-rule-explainer-head')) {
       if (!visible(row)) continue;
       const boxes = [...row.children].filter(visible).map(node => ({node, box: node.getBoundingClientRect()}));
       for (let i = 1; i < boxes.length; i++) {
@@ -107,13 +113,12 @@ async function inspect(page, scopeSelector) {
     if (width <= 640 && scope.matches('dialog, [role=dialog]')) {
       const safe = scope.querySelector('.drawer-body');
       if (safe) {
-        const box = safe.getBoundingClientRect(), old = safe.scrollTop;
-        safe.scrollTop = safe.scrollHeight;
+        const box = safe.getBoundingClientRect();
+        const remaining = Math.max(0, safe.scrollHeight - safe.clientHeight - safe.scrollTop);
         const last = [...safe.querySelectorAll('button,input,summary,textarea')].filter(visible).at(-1);
-        if (parseFloat(css(safe).paddingBottom) < 24 || last && last.getBoundingClientRect().bottom > box.bottom - 21) {
+        if (parseFloat(css(safe).paddingBottom) < 24 || last && last.getBoundingClientRect().bottom - remaining > box.bottom - 21) {
           issues.add('drawer bottom clearance ' + label(scope));
         }
-        safe.scrollTop = old;
       } else {
         const card = scope.firstElementChild?.getBoundingClientRect();
         if (card && (card.top < 8 || card.bottom > innerHeight - 8)) issues.add('modal bottom clearance ' + label(scope));
@@ -183,9 +188,9 @@ async function drive(browser, engine, width, theme) {
     await page.evaluate(() => document.fonts.ready);
     await page.locator(anchor).first().evaluate(node => node.scrollIntoView({block: 'nearest', behavior: 'instant'}));
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.screenshot({path: `${output}/${prefix}-${state}.png`});
     const issues = await inspect(page, scope);
     results.push({engine, width, theme, state, issues});
-    await page.screenshot({path: `${output}/${prefix}-${state}.png`});
   }
   async function openDetails(selector) {
     await page.locator(selector).evaluateAll(details => {for (const node of details) node.open = true;});
@@ -358,10 +363,60 @@ async function drive(browser, engine, width, theme) {
 
     await click('#openJournalBtn');
     await show('.history-item-head');
+    const originalHistory = await page.evaluate(() => {
+      const key = 'liuyao_interpret_history';
+      const before = localStorage.getItem(key);
+      const records = JSON.parse(before);
+      const sameDay = records[0].ts;
+      const examples = [
+        '要不要把每周计划集中在一个晚上做完？',
+        '家附近有两条通勤路线，接下来适合先试哪条？',
+        '这个月的复习节奏怎么安排比较合适？',
+        '我想把手头几件总是拖着的事先做完，能从哪里着手？',
+        '接下来两周，怎样把刚开始的小项目稳稳推进？',
+      ];
+      localStorage.setItem(key, JSON.stringify([...records, ...examples.map((question, i) => ({
+        ...records[0], id:`journal-visual-${i}`, ts:sameDay-i-1,
+        question, turns:[{role:'user', text:question}, ...records[0].turns.slice(1)],
+      }))]));
+      document.getElementById('aiHistorySearch').dispatchEvent(new Event('input'));
+      return before;
+    });
+    await capture('19a-journal-list', '#journalDialog', '.history-item-head');
+    await page.evaluate(before => {
+      localStorage.setItem('liuyao_interpret_history', before);
+      document.getElementById('aiHistorySearch').dispatchEvent(new Event('input'));
+    }, originalHistory);
     await page.locator('.history-item-head').first().click();
     await capture('19-journal-record', '#journalDialog', '.history-turn-assistant');
+    assert(await page.locator('.history-line-mention').first().evaluate(button =>
+      button.getBoundingClientRect().height < 44 &&
+      button.getBoundingClientRect().height <= parseFloat(getComputedStyle(button.closest('.journal-prose')).lineHeight) + 1));
+    assert.equal(await page.locator('#journalReading .journal-question').count(), 1);
     assert.equal(await page.locator('#journalDialog .plate-rules').count(), 0);
-    await click('#journalDialog .history-plate > summary');
+    const mention = page.locator('#journalReading .history-line-mention').first();
+    await mention.click();
+    await show('#journalLinePeek');
+    await page.locator('#journalDialog').evaluate(dialog => {
+      const cancel = new Event('cancel', {cancelable:true});
+      if (dialog.dispatchEvent(cancel)) throw Error('Journal did not prevent an open peek from closing the modal');
+    });
+    assert(await page.locator('#journalLinePeek').isHidden());
+    assert(await mention.evaluate(node => document.activeElement === node));
+    assert(await page.locator('#journalDialog').isVisible());
+    await mention.click();
+    assert(await page.locator('#journalLinePeek').evaluate(peek =>
+      peek.getBoundingClientRect().top >= document.getElementById('journalTabs').getBoundingClientRect().bottom - 1));
+    await capture('19c-journal-line-peek', '#journalDialog', '#journalSeePlate');
+    if (await page.locator('#journalLinePeek').isHidden()) await mention.click();
+    await click('#journalSeePlate');
+    assert.equal(await page.locator('#journalTabPlate').getAttribute('aria-selected'), 'true');
+    assert.equal(await page.locator('#journalPlate [data-history-line="1"].is-linked-highlight').count(), 1);
+    await capture('19d-journal-plate', '#journalDialog', '#journalPlate [data-history-line="1"]');
+    await click('#journalExpandPlate');
+    assert.equal(await page.locator('#journalExpandPlate').getAttribute('aria-pressed'), 'true');
+    await capture('19e-journal-plate-expanded', '#journalDialog', '#journalExpandPlate');
+    await click('#journalExpandPlate');
     const historyRule = page.locator('#journalDialog').getByRole('button', { name: '第 2 爻 月破', exact: true });
     if (width <= 640) await historyRule.tap();
     else await historyRule.click();
@@ -374,10 +429,16 @@ async function drive(browser, engine, width, theme) {
     assert(await page.locator('#journalDialog').isVisible());
     assert(await historyRule.evaluate(node => document.activeElement === node));
     assert.equal(await historyRule.getAttribute('aria-expanded'), 'false');
-    await openDetails('.history-stats, #journalBackup, #registrationLibrary');
-    await capture('20-journal-tools', '#journalDialog', '#journalBackup > summary');
-    await capture('21-journal-registration', '#journalDialog', '#registrationLibrary > summary');
-    await page.locator('.history-item-del').first().click();
+    await click('#journalTabReview');
+    await capture('21-journal-registration', '#journalDialog', '[data-feedback="outcome"]');
+    await click('#journalBackBtn');
+    await click('#journalBackupBtn');
+    await openDetails('#journalBackupCrypto');
+    await capture('20-journal-tools', '#journalDialog', '#chooseJournalBackupBtn');
+    await click('#journalBackBtn');
+    await page.locator('.history-item-head').first().click();
+    await click('#journalMoreBtn');
+    await click('.history-item-del');
     await capture('22-journal-delete', '#confirmOverlay', '#confirmCancelBtn');
     await click('#confirmOkBtn');
     await show('#historyEmpty');

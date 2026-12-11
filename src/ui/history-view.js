@@ -1,116 +1,73 @@
-import { setAccordion } from './disclosure.js';
-import { openOverdueRegistrations, overdueRegistrationCount, renderRegistrationLibrary } from './judgment-registration.js';
+import { showToast } from './dialogs.js';
+import { registrationHtml, registrationReviewList, renderRegistrationLibrary } from './judgment-registration.js';
 import { normalizeLegacyCast, toLegacyCast } from '../core/normalize.js';
-import {upgradeOverviewText} from '../core/overview.js';
-import { buildGuaDiagramHtml, structLineToDiagram } from './plate-markup.js';
-import { spiritDotHtml, boldDateHtml, boldPillarsHtml, formatTime, escapeHtml } from './helpers.js';
-import { aiStats, historyList, historyEmpty, historyCount } from './dom.js';
+import { upgradeOverviewText } from '../core/overview.js';
+import { buildGuaDiagramHtml, buildPlateCardsHtml, structLineToDiagram, PLATE_LEGEND_HTML } from './plate-markup.js';
+import { boldDateHtml, boldPillarsHtml, copyTextToClipboard, formatTime, escapeHtml as esc } from './helpers.js';
 import { pillarsAndKongText } from '../ai/formatter.js';
-import { tokenizeLineMentions } from '../ai/unified.js';
+import { extractDirectionAndProse, tokenizeLineMentions } from '../ai/unified.js';
+import { aiStats, historyList, historyEmpty, historyCount } from './dom.js';
 import { loadHistory, loadLifetimeStats, historyTurnsOf } from '../storage/history.js';
 import { buildDateDisplayText } from '../core/ganzhi.js';
 import { feedbackHtml } from './outcome-feedback.js';
 import { loadFeedback, OUTCOMES } from '../storage/outcome-feedback.js';
-import {isUnavailableHistoryReply} from './history-scope.js';
+import { loadRegistrations } from '../storage/judgment-registration.js';
+import { isUnavailableHistoryReply } from './history-scope.js';
 import { mountPlateRules } from './plate-rule-view.js';
 
-let historySearchInput = null;
-let historySearchCount = null;
-function ensureHistorySearchListener(){
-  historySearchInput = document.getElementById('aiHistorySearch');
-  historySearchCount = document.getElementById('aiHistorySearchCount');
-  if(historySearchInput && historySearchInput.dataset.historySearchBound !== 'true'){
-    historySearchInput.dataset.historySearchBound = 'true';
-    historySearchInput.addEventListener('input', renderHistory);
+const el = id => document.getElementById(id);
+const dialog = el('journalDialog');
+const scroll = dialog.querySelector('.journal-body');
+const search = el('aiHistorySearch');
+const detail = el('journalDetail');
+const tabs = el('journalTabs');
+const tabButtons = [...tabs.querySelectorAll('[role=tab]')];
+const panels = [el('journalReading'), el('journalPlate'), el('journalReview')];
+const [reading, plate, review] = panels;
+const more = el('journalMore');
+const moreButton = el('journalMoreBtn');
+const peek = el('journalLinePeek');
+const filters = el('journalFilters');
+const statuses = { pending: '待复盘', overdue: '已逾期', reviewed: '已有结果' };
+const emptyMarkup = historyEmpty.innerHTML;
+const drafts = new Map();
+let records = [], filter = 'all', view = 'list', selected = null, tab = 'reading';
+let listPosition, tabScroll = {}, peekButton = null;
+
+function castFor(record) {
+  const cast = record.cast;
+  const canonical = cast?.canonical || (cast?.schema_version ? cast : null);
+  if (canonical) {
+    try { return toLegacyCast(canonical); } catch { return cast; }
   }
-  if(historyList && historyList.dataset.historyLineBound !== 'true'){
-    historyList.dataset.historyLineBound = 'true';
-    historyList.addEventListener('click', event => {
-      const button = event.target.closest('button[data-action="history-line"]');
-      if(!button) return;
-      const item = button.closest('.history-item');
-      const line = Number(button.dataset.line);
-      const plate = item?.querySelector('details.history-plate');
-      if(!plate || !Number.isInteger(line) || line < 1 || line > 6) return;
-      if(!plate.open) plate.open = true;
-      for(const node of plate.querySelectorAll('.is-linked-highlight')) node.classList.remove('is-linked-highlight');
-      const row = plate.querySelector(`.history-line-row[data-history-line="${line}"]`);
-      if(row) row.classList.add('is-linked-highlight');
-      for(const col of plate.querySelectorAll('.gua-diagram-col')) {
-        const diagramLine = [...col.querySelectorAll('.gd-line')][6 - line];
-        if(diagramLine) diagramLine.classList.add('is-linked-highlight');
-      }
-      row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    });
-  }
-  const overdueBtn = document.getElementById('gotoOverdueRegistrationsBtn');
-  if(overdueBtn && overdueBtn.dataset.overdueBound !== 'true'){
-    overdueBtn.dataset.overdueBound = 'true';
-    overdueBtn.addEventListener('click', openOverdueRegistrations);
-  }
+  return cast;
 }
 
-function formatHistoryProseHtml(text, hasPlate) {
-  if(!hasPlate) return escapeHtml(text);
-  return tokenizeLineMentions(text).tokens.map(token => token.type === 'line'
-    ? `<button type="button" class="history-line-mention" data-action="history-line" data-line="${token.line}">${escapeHtml(token.value)}</button>`
-    : escapeHtml(token.value)).join('');
+function guaNames(record) {
+  const cast = record.cast;
+  const hexagram = (cast?.canonical || cast)?.hexagram;
+  return [hexagram?.primary?.name || cast?.guaName, hexagram?.changed?.name || cast?.bianGuaName].filter(Boolean);
 }
 
-
-
-// ---- 把排盘快照渲染成历史记录展开后排在最上面的一小块摘要，格式贴近网上解卦博主发帖时
-// 惯常展示的样子：先是本卦/变卦/宫位/上下卦/日柱空亡，再是逐爻的六亲六神纳甲五行状态、
-// 世应空亡动标记——有什么字段就显示什么，不硬凑。老记录（改版之前存的）没有cast这个字段，
-// 这里直接返回空字符串，那条记录展开后就只看到问答，不强行补数据、不做迁移。
-// ts：这条历史记录的起卦时间戳（r.ts），给老记录（还没存dateText那一批）兜底现算日期用——
-// 新记录直接用存好的cast.dateText（跟当时年月时柱算的是同一个Date，更准），两者不会同时用。
-function historyCastHtml(cast, ts){
-  if(!cast) return '';
-  if(cast.canonical || cast.schema_version){
-    try { cast = toLegacyCast(cast); } catch { /* Keep the readable legacy fields of unsupported records. */ }
-  }
-  const nameRow = `本卦：<b>${escapeHtml(cast.guaName||'')}</b>`
-    + (cast.bianGuaName ? `　→　变卦：<b>${escapeHtml(cast.bianGuaName)}</b>` : '')
-    + (cast.source === 'manual' ? '　（线下摇卦录入）' : cast.source === 'physics' ? '　（物理模拟投掷）' : '');
-  const dateText = cast.dateText || (ts ? buildDateDisplayText(new Date(ts)) : '');
-  const dateHtml = dateText ? boldDateHtml(escapeHtml(dateText)) : '';
-  // 年月日时+空亡：新记录有fourPillarsText/kongText，走pillarsAndKongText统一拼接；
-  // 老记录（改版前存的，只有dayKongText）自动退回旧文案，boldPillarsHtml两种格式都能加粗。
-  const pillarsKongHtml = boldPillarsHtml(escapeHtml(pillarsAndKongText(cast) || ('日柱：'+(cast.ganzhi||''))));
-  // 逐爻明细改成一爻一行的小网格（爻位/六亲六神/纳甲五行状态+标记三列对齐），
-  // 比之前挤在一整行里用全角空格隔开、窄屏上换行错位要工整得多。
-  const rawLines = (cast.lines||[]).slice().reverse();
-  const linesRows = rawLines.map((ln, idx) => {
-    let tag = '';
-    if(ln.是否世爻) tag += '世';
-    if(ln.是否应爻) tag += '应';
-    if(ln.是否动爻) tag += '动';
-    if(ln.是否空亡) tag += '空';
-    const tagHtml = tag ? `<span class="history-line-tag">${escapeHtml(tag)}</span>` : '';
-    const lineAttr = rawLines.length === 6 ? ` data-history-line="${6 - idx}"` : '';
-    return `<div class="history-line-row"${lineAttr}>
-      <span class="history-line-pos">${escapeHtml(ln.爻位||'')}</span>
-      <span>${escapeHtml(ln.六亲||'')}·${spiritDotHtml(ln.六神)}${escapeHtml(ln.六神||'')}</span>
-      <span>${escapeHtml(ln.纳甲||'')}${escapeHtml(ln.五行||'')}·${escapeHtml(ln.状态||'')}${tagHtml}</span>
-    </div>`;
-  }).join('');
-  // 卦象爻画图：跟起卦当下的排盘区（renderPlate/renderPlateFromCastData）用同一份画法，
-  // 只是外层套了 .history-cast 这个类名，CSS 里已经有对应的缩小版样式（见前面 .history-cast .gua-diagram 一节）。
-  const diagramHtml = (Array.isArray(cast.lines) && cast.lines.length === 6)
-    ? buildGuaDiagramHtml(cast.lines.map(structLineToDiagram), cast.guaName, cast.bianGuaName)
-    : '';
+function historyCastHtml(cast, ts) {
+  if (!cast) return '<p class="hint">这条记录未保存卦盘。</p>';
+  const lines = Array.isArray(cast.lines) ? cast.lines : [];
+  const diagram = buildGuaDiagramHtml(lines.map(structLineToDiagram), cast.guaName, cast.bianGuaName);
+  const date = cast.dateText || (ts ? buildDateDisplayText(new Date(ts)) : '');
+  const pillars = pillarsAndKongText(cast) || (cast.ganzhi ? '日柱：' + cast.ganzhi : '');
+  const calendar = pillars.split(/[\s　]+/).filter(Boolean).map(item => `<span>${boldPillarsHtml(esc(item))}</span>`).join('');
   return `<div class="history-cast">
-    <div class="history-cast-head">${nameRow}</div>
-    ${diagramHtml}
-    <div class="history-cast-head">${escapeHtml(cast.palaceText||'')}　${escapeHtml(cast.lowerUpperText||'')}</div>
-    ${dateHtml ? `<div class="history-cast-head">${dateHtml}</div>` : ''}
-    <div class="history-cast-head">${pillarsKongHtml}</div>
-    <div class="history-cast-lines">${linesRows}</div>
-    ${cast.overallTrendText ? `<div class="history-cast-head">证据速览：${escapeHtml(upgradeOverviewText(cast.overallTrendText))}</div>` : ''}
+    <div class="journal-plate-overview">
+      ${diagram || `<h3>${esc([cast.guaName, cast.bianGuaName].filter(Boolean).join(' → '))}</h3>`}
+      <p class="history-cast-head">${esc([cast.palaceText, cast.lowerUpperText].filter(Boolean).join(' · '))}</p>
+      ${date ? `<p class="history-cast-head">${boldDateHtml(esc(date))}</p>` : ''}
+      ${calendar ? `<div class="history-cast-head journal-pillars">${calendar}</div>` : ''}
+      ${lines.length ? PLATE_LEGEND_HTML : ''}
+    </div>
+    <div class="plate-cards history-cast-lines">${buildPlateCardsHtml(lines, true)}</div>
+    ${cast.overallTrendText ? `<p class="history-cast-head">${esc(upgradeOverviewText(cast.overallTrendText))}</p>` : ''}
   </div>`;
 }
-
 
 function renderStats(){
   const list = loadHistory();
@@ -139,170 +96,437 @@ function historyGroupLabel(ts, now = new Date()){
   return recordDay >= monday && recordDay < today ? '本周' : '更早';
 }
 
-function mountHistoryRulesOnOpen(details, snapshot) {
-  function onOpen() {
-    if (!details.open) return;
-    details.removeEventListener('toggle', onOpen);
-    let cast;
-    try { cast = normalizeLegacyCast(snapshot); } catch { return; }
-    const root = details.querySelector('.history-cast');
-    mountPlateRules(cast, {
-      root,
-      summary: root.querySelector('.gua-diagram') ?? root.firstElementChild,
-      lines: root.querySelector('.history-cast-lines'),
+function answerHtml(record, turn, first, hasLines) {
+  const raw = String(turn.text || '');
+  const evidenceMarker = '\n\n以下为 AI 判断；格式与引用检查不代表预测正确。规则和其来源事实不重复计为依据。';
+  const evidenceStart = record.readingMode === 'structured' ? raw.indexOf(evidenceMarker) : -1;
+  const { directionLabel, prose } = extractDirectionAndProse(evidenceStart < 0 ? raw : raw.slice(0, evidenceStart));
+  const body = isUnavailableHistoryReply(record, turn)
+    ? '<p class="hint">旧版解读记录，保留当时的回复。</p>' : '';
+  const content = hasLines ? tokenizeLineMentions(prose).tokens.map(({type, line, value}) => type === 'line'
+    ? `<button type="button" class="history-line-mention" data-line="${line}" aria-controls="journalLinePeek" aria-expanded="false">${esc(value)}</button>`
+    : esc(value)).join('') : esc(prose);
+  return `<div class="history-turn history-turn-assistant reading-prose">
+    <div class="journal-turn-header"><span class="history-turn-label">${first ? '首次解读' : '回复'}</span>${directionLabel ? `<span class="journal-direction">${esc(directionLabel)}</span>` : ''}</div>
+    ${body}<div class="journal-prose">${content}</div>
+    ${evidenceStart < 0 ? '' : `<details class="history-reading-evidence" data-view="evidence"><summary>查看依据与补充说明</summary><div class="journal-prose">${esc(raw.slice(evidenceStart).trim())}</div></details>`}
+  </div>`;
+}
+
+function metadata(record) {
+  if (record.type === 'prompt') return '仅导出提示词，未调用 AI';
+  if (record.externalOnly) return record.readingMode === 'structured' ? '外部 AI 回复，本站未产生 API 费用' : '外部 AI 回复 · 未核对';
+  const tokens = record.totalTokens == null ? '未返回用量' : `${record.totalTokens} token`;
+  const cost = record.provider === 'compatible' ? '费用以服务商账单为准' : `约¥${(record.costYuan || 0).toFixed(4)}`;
+  return [tokens, cost, record.roleLabel, record.styleLabel, record.effortLabel].filter(Boolean).join(' · ');
+}
+
+function registeredRows(history, registration, feedback) {
+  const seen = new Set(history.map(r => String(r.id)));
+  const extras = [];
+  for (const { historyId, snapshot } of [...registration.entries, ...feedback.entries]) {
+    if (seen.has(historyId)) continue;
+    seen.add(historyId);
+    extras.push({ id: historyId, ts: snapshot.readingAt, question: snapshot.question, text: snapshot.answer, cast: snapshot.cast, standalone: true });
+  }
+  return [...history, ...extras].sort((a, b) => b.ts - a.ts);
+}
+
+function captureDraft() {
+  if (!detail.dataset.id) return;
+  drafts.set(detail.dataset.id, [...review.querySelectorAll('input, select, textarea')].map(input =>
+    [input.value, input.checked]));
+}
+
+function renderDetail(registration, feedback) {
+  const record = selected;
+  const cast = castFor(record);
+  const turns = historyTurnsOf(record);
+  const hasLines = Array.isArray(cast?.lines) && cast.lines.length === 6;
+  detail.dataset.id = String(record.id);
+  detail.castSnapshot = record.cast;
+  let count = 0, first = true;
+  reading.innerHTML = `<h3 class="journal-question">${esc(turns[0]?.text || record.question || '未填写问题')}</h3>
+    ${turns.slice(1).map(turn => {
+      if (turn.role === 'user') return `<section class="history-turn history-turn-user"><h4>第 ${++count} 次追问</h4><div>${esc(turn.text || '')}</div></section>`;
+      const result = answerHtml(record, turn, first, hasLines);
+      first = false;
+      return result;
+    }).join('')}
+    ${first ? '<p class="hint">这条记录尚未保存解读。</p>' : ''}
+    ${record.standalone ? '' : `<details class="journal-record-meta"><summary>记录信息</summary><p class="history-item-meta">${esc(metadata(record))}</p>
+      ${record.roleCustomText ? `<p>当时的自定义人设：${esc(record.roleCustomText)}</p>` : ''}
+      ${record.styleCustomText ? `<p>当时的自定义风格：${esc(record.styleCustomText)}</p>` : ''}</details>`}`;
+  plate.replaceChildren();
+  if (record.standalone) {
+    const saved = feedback.entries.find(entry => entry.historyId === String(record.id));
+    review.innerHTML = `<p class="hint">独立记录 · 来自留存的登记或反馈快照</p>${registrationHtml(record, registration, {standalone:true})}
+      ${saved ? `<p>已保存反馈 · ${esc(OUTCOMES[saved.outcome] || '')}${saved.observedOn ? ' · ' + esc(saved.observedOn) : ''}</p><p class="journal-prose">${esc(saved.note)}</p>` : ''}`;
+  } else {
+    review.innerHTML = feedbackHtml(record, feedback) || '<p class="hint">保存解读后，可以在这里记录实际结果。</p>';
+  }
+  for (const block of review.querySelectorAll('details')) block.open = true;
+  const inputs = [...review.querySelectorAll('input, select, textarea')];
+  const draft = drafts.get(String(record.id));
+  if (draft?.length === inputs.length) inputs.forEach((input, i) => {
+    input.value = draft[i][0];
+    if (input.type === 'checkbox') input.checked = draft[i][1];
+  });
+  const reviewState = statuses[record.reviewState];
+  el('journalTabReview').querySelector('.journal-review-dot').hidden = !['pending', 'overdue'].includes(record.reviewState);
+  el('journalTabReview').setAttribute('aria-label', reviewState ? `复盘，${reviewState}` : '复盘');
+  more.querySelector('[data-action=delete]').hidden = Boolean(record.standalone);
+  el('journalTitle').textContent = guaNames(record)[0] || (Number.isFinite(record.ts) ? formatTime(record.ts) : '记录详情');
+}
+
+function ensurePlate() {
+  if (plate.firstElementChild) return;
+  const cast = castFor(selected);
+  plate.innerHTML = `${cast?.lines?.length ? '<div class="journal-plate-tools"><button type="button" id="journalExpandPlate" class="journal-tool" aria-pressed="false">放大盘面</button></div>' : ''}${historyCastHtml(cast, selected.ts)}`;
+  const root = plate.querySelector('.history-cast');
+  if (root && selected.cast) {
+    let canonical;
+    try { canonical = normalizeLegacyCast(selected.cast); } catch { return; }
+    mountPlateRules(canonical, {
+      root, summary:root.querySelector('.journal-plate-overview'), lines:root.querySelector('.history-cast-lines'),
     });
   }
-  details.addEventListener('toggle', onOpen);
-  onOpen();
 }
 
-// 每条历史记录是一整次摇卦对应的会话（首次解读+若干次追问都在同一条里），不是每次AI调用一条平铺记录。
-// 旧版本存的是扁平记录（question/text字段，没有turns），historyTurnsOf已经做了兼容读取，这里不用管新旧格式。
-function renderHistory(){
-  ensureHistorySearchListener();
-  const views = new Map([...historyList.querySelectorAll('.history-item')].map(item => [item.dataset.id, {
-    expanded: item.classList.contains('expanded'),
-    open: [...item.querySelectorAll('details[open]')].map(d => d.dataset.view),
-    scroll: item.querySelector('.history-item-body')?.scrollTop || 0,
-    feedbackDraft: [...item.querySelectorAll('[data-feedback]')].filter(n => 'value' in n).map(n => [n.dataset.feedback, n.value]),
-    registrationDraft: [...item.querySelectorAll('[data-registration]')].filter(n => 'value' in n).map(n => [n.dataset.registration,n.value,n.checked]),
-  }]));
-  const active = historyList.contains(document.activeElement) ? document.activeElement : null;
-  const focusId = active?.closest('.history-item')?.dataset.id;
-  const focusView = active?.closest('details')?.dataset.view;
-  const focusAction = active?.dataset.action;
-  const allRecords = loadHistory().slice().sort((a, b) => b.ts - a.ts); // 最新的在最上面
-  const hasHistory = allRecords.length > 0;
-  const search = historySearchInput?.closest('.history-search');
-  const toolbar = historyCount.closest('.history-toolbar');
-  const stats = aiStats.closest('.history-stats');
-  const management = document.querySelector('.journal-management');
-  const shouldRefocus = !hasHistory && [search, stats, management, historyList].some(section => section?.contains(document.activeElement));
-  for (const section of [search, toolbar, stats, management]) if (section) section.hidden = !hasHistory;
-  if (!hasHistory && stats) stats.open = false;
-  if (!hasHistory && historySearchInput) historySearchInput.value = '';
-  const query = historySearchInput?.value.trim().toLocaleLowerCase() || '';
+function listButton(id) {
+  return [...historyList.querySelectorAll('.history-item')].find(row => row.dataset.id === id)?.firstElementChild;
+}
+
+function restoreListPosition() {
+  if (!listPosition) {
+    scroll.scrollTop = 0;
+    return;
+  }
+  const row = listButton(listPosition.anchor)?.parentElement;
+  scroll.scrollTop = row ? scroll.scrollTop + row.getBoundingClientRect().top -
+    scroll.getBoundingClientRect().top - listPosition.offset : listPosition.top;
+}
+
+function rememberList() {
+  const top = scroll.getBoundingClientRect().top;
+  const anchor = [...historyList.children].find(row => row.matches('.history-item') && row.getBoundingClientRect().bottom > top);
+  listPosition = { anchor: anchor?.dataset.id, offset: (anchor?.getBoundingClientRect().top ?? top) - top, top: scroll.scrollTop };
+}
+
+function setView(next) {
+  if (view === 'backup' && next !== view) dialog.dispatchEvent(new Event('journal:leave-backup'));
+  dismissJournalLayer(false);
+  view = next;
+  dialog.dataset.journalView = next;
+  el('journalListView').hidden = view !== 'list';
+  el('journalBackupView').hidden = view !== 'backup';
+  el('journalBackupBtn').hidden = view !== 'list';
+  el('closeJournalBtn').hidden = view === 'detail';
+  el('journalBackBtn').hidden = view === 'list';
+  detail.hidden = tabs.hidden = moreButton.hidden = view !== 'detail';
+  if (view !== 'detail') {
+    dialog.removeAttribute('data-journal-wide');
+    el('journalTitle').textContent = view === 'list' ? '我的卦簿' : '备份与恢复';
+  }
+}
+
+function activateTab(next, focus = true) {
+  if (next === 'plate') ensurePlate();
+  dismissJournalLayer(false);
+  tabScroll[tab] = scroll.scrollTop;
+  tab = next;
+  for (const [i, button] of tabButtons.entries()) {
+    const active = button.dataset.journalTab === tab;
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+    panels[i].hidden = !active;
+  }
+  scroll.scrollTop = tabScroll[tab] ?? 0;
+  if (focus) tabs.querySelector('[aria-selected=true]').focus({preventScroll:true});
+}
+
+export function openJournalRecord(id, section = 'reading') {
+  selected = records.find(record => String(record.id) === id);
+  if (!selected) return false;
+  if (view === 'list') rememberList();
+  setView('detail');
+  renderDetail(loadRegistrations(), loadFeedback());
+  scroll.scrollTop = 0;
+  tab = 'reading';
+  tabScroll = {};
+  activateTab(section);
+  return true;
+}
+
+export function returnToJournalList(id = detail.dataset.id) {
+  captureDraft();
+  selected = null;
+  detail.removeAttribute('data-id');
+  setView('list');
+  restoreListPosition();
+  (listButton(id) || listButton(listPosition?.anchor) || el('journalBackupBtn')).focus({preventScroll:true});
+}
+
+export function resetJournalView() {
+  captureDraft();
+  selected = null;
+  detail.removeAttribute('data-id');
+  setView('list');
+  listPosition = null;
+  scroll.scrollTop = 0;
+}
+
+export function dismissJournalLayer(restoreFocus = true) {
+  if (!more.hidden) {
+    more.hidden = true;
+    moreButton.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) moreButton.focus({preventScroll:true});
+    return true;
+  }
+  if (!peek.hidden) {
+    peek.hidden = true;
+    peekButton?.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) peekButton?.focus({preventScroll:true});
+    peekButton = null;
+    return true;
+  }
+  const rule = plate.querySelector('.plate-rule-tag[aria-expanded=true]');
+  if (rule) {
+    plate.querySelector('.plate-rule-close')?.click();
+    return true;
+  }
+  return false;
+}
+
+function showLinePeek(button, keyboard) {
+  const wasOpen = peekButton === button;
+  dismissJournalLayer(false);
+  if (wasOpen) return;
+  const line = castFor(selected)?.lines?.[Number(button.dataset.line) - 1];
+  if (!line) return;
+  peekButton = button;
+  button.setAttribute('aria-expanded', 'true');
+  el('journalLineTitle').textContent = line.爻位 || `第 ${button.dataset.line} 爻`;
+  const changed = line.是否动爻 && line.变纳甲 ? `变出 ${line.变纳甲}${line.变五行 || ''} ${line.变六亲 || ''}` : '';
+  el('journalLineFacts').textContent = [
+    line.六亲, [line.纳甲, line.五行].filter(Boolean).join(''), line.六神, line.状态,
+    line.是否世爻 ? '世爻' : '', line.是否应爻 ? '应爻' : '',
+    changed.trim(), line.月令 ? '月令 ' + line.月令 : '', line.日辰关系,
+  ].filter(Boolean).join(' · ');
+  peek.hidden = false;
+  const sheet = dialog.getBoundingClientRect();
+  const anchor = button.getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const floor = Math.min(sheet.bottom, viewport ? viewport.offsetTop + viewport.height : window.innerHeight);
+  const header = tabs.getBoundingClientRect().bottom;
+  const below = anchor.bottom + 8 + peek.offsetHeight <= floor - 8;
+  const y = below ? anchor.bottom + 8 : anchor.top - peek.offsetHeight - 8;
+  peek.style.top = `${Math.max(header, Math.min(y, floor - peek.offsetHeight - 8)) - sheet.top}px`;
+  if (keyboard) el('journalSeePlate').focus({preventScroll:true});
+}
+
+function showLineOnPlate() {
+  const line = Number(peekButton?.dataset.line);
+  activateTab('plate');
+  for (const node of plate.querySelectorAll('.is-linked-highlight')) node.classList.remove('is-linked-highlight');
+  for (const col of plate.querySelectorAll('.gua-diagram-col')) col.querySelectorAll('.gd-line')[6 - line]?.classList.add('is-linked-highlight');
+  const row = plate.querySelector(`[data-history-line="${line}"]`);
+  row?.classList.add('is-linked-highlight');
+  row?.focus({preventScroll:true});
+  row?.scrollIntoView({block:'nearest'});
+}
+
+function setFilter(next) {
+  filter = next;
+  renderHistory();
+  scroll.scrollTop = 0;
+}
+
+export function initializeJournalViews() {
+  search.addEventListener('input', () => {
+    renderHistory();
+    scroll.scrollTop = 0;
+  });
+  filters.addEventListener('click', event => {
+    const button = event.target.closest('[data-journal-filter]');
+    if (button) setFilter(button.dataset.journalFilter);
+  });
+  el('gotoOverdueRegistrationsBtn').addEventListener('click', () => {
+    setFilter('overdue');
+    filters.querySelector('[data-journal-filter=overdue]').focus({preventScroll:true});
+  });
+  historyList.addEventListener('click', event => {
+    const item = event.target.closest('.history-item');
+    if (item) openJournalRecord(item.dataset.id);
+  });
+  el('journalBackupBtn').addEventListener('click', () => {
+    rememberList();
+    setView('backup');
+    scroll.scrollTop = 0;
+    el('journalBackBtn').focus({preventScroll:true});
+  });
+  el('journalBackBtn').addEventListener('click', () => returnToJournalList());
+  tabs.addEventListener('click', event => {
+    const button = event.target.closest('[data-journal-tab]');
+    if (button) activateTab(button.dataset.journalTab);
+  });
+  tabs.addEventListener('keydown', event => {
+    const i = tabButtons.indexOf(event.target);
+    const next = { ArrowLeft:(i+2)%3, ArrowRight:(i+1)%3, Home:0, End:2 }[event.key];
+    if (i < 0 || next === undefined) return;
+    event.preventDefault();
+    activateTab(tabButtons[next].dataset.journalTab);
+  });
+  moreButton.addEventListener('click', () => {
+    if (!more.hidden) {
+      dismissJournalLayer();
+      return;
+    }
+    dismissJournalLayer(false);
+    more.hidden = false;
+    moreButton.setAttribute('aria-expanded', 'true');
+    el('copyJournalReadingBtn').focus({preventScroll:true});
+  });
+  el('copyJournalReadingBtn').addEventListener('click', async () => {
+    const turns = historyTurnsOf(selected).map(({role, text}) => `${role === 'user' ? '问' : '答'}：${text || ''}`);
+    try {
+      await copyTextToClipboard(turns.join('\n\n'), dialog);
+      showToast('已复制全文');
+    } catch {
+      showToast('未能复制，请选中正文手动复制。', 'error');
+    }
+    if (!more.hidden) dismissJournalLayer();
+  });
+  reading.addEventListener('click', event => {
+    const button = event.target.closest('.history-line-mention');
+    if (button) showLinePeek(button, event.detail === 0);
+  });
+  plate.addEventListener('click', event => {
+    const button = event.target.closest('#journalExpandPlate');
+    if (!button) return;
+    const wide = dialog.toggleAttribute('data-journal-wide');
+    button.setAttribute('aria-pressed', String(wide));
+    button.textContent = wide ? '恢复大小' : '放大盘面';
+  });
+  el('journalSeePlate').addEventListener('click', showLineOnPlate);
+  el('journalLineClose').addEventListener('click', () => dismissJournalLayer());
+  scroll.addEventListener('scroll', () => {
+    if (!peek.hidden) dismissJournalLayer(peek.contains(document.activeElement));
+  }, {passive:true});
+  window.visualViewport?.addEventListener('resize', () => {
+    if (!peek.hidden) dismissJournalLayer(peek.contains(document.activeElement));
+  });
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog && (!peek.hidden || !more.hidden)) {
+      dismissJournalLayer();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+  dialog.addEventListener('pointerdown', event => {
+    if (event.target === dialog) return;
+    if (!peek.hidden && !peek.contains(event.target) && !event.target.closest('.history-line-mention')) {
+      dismissJournalLayer(peek.contains(document.activeElement));
+    }
+    if (!more.hidden && !more.contains(event.target) && !event.target.closest('#journalMoreBtn, #confirmOverlay')) {
+      dismissJournalLayer(false);
+    }
+  });
+}
+
+function renderHistory() {
+  const history = loadHistory();
   const feedback = loadFeedback();
-  const feedbackByHistoryId = new Map(feedback.entries.map(entry => [String(entry.historyId), OUTCOMES[entry.outcome] || '']));
-  const list = query ? allRecords.filter(r => {
-    const q = String(historyTurnsOf(r)[0]?.text || r.question || '');
-    const c = r.cast;
-    const guaNames = c?.canonical ? `${c.canonical.hexagram?.primary?.name || ''} ${c.canonical.hexagram?.changed?.name || ''} ${c.canonical.display?.palace_text || ''}`
-      : `${c?.guaName || ''} ${c?.bianGuaName || ''} ${c?.palaceText || ''}`;
-    const fbLabel = feedbackByHistoryId.get(String(r.id)) || '';
-    return `${q} ${guaNames} ${fbLabel}`.toLocaleLowerCase().includes(query);
-  }) : allRecords;
-  historyCount.textContent = allRecords.length;
-  if(historySearchCount) historySearchCount.textContent = query ? `${list.length} / ${allRecords.length} 条` : `${allRecords.length} 条`;
-  if(historyEmpty.dataset.defaultHtml === undefined) historyEmpty.dataset.defaultHtml = historyEmpty.innerHTML;
-  historyEmpty.hidden = Boolean(list.length);
-  historyList.hidden = !list.length;
-  historyEmpty.innerHTML = list.length || !query ? historyEmpty.dataset.defaultHtml : '没有找到匹配的问题。';
-  let lastGroup = '';
-  historyList.innerHTML = list.map((r, index) => {
-    const turns = historyTurnsOf(r);
-    const roundCount = turns.filter(t=>t.role==='assistant').length;
-    // historyTurnsOf()两条分支里turns[0]永远是这一条记录最初的那个"问"（不管是prompt类型
-    // 只有一轮，还是AI解读类型有问有答），这里单独摘出来放在展开正文最上面，
-    // 问答优先，完整卦盘放在独立的按需展开入口。
-    const firstQuestion = turns[0]?.text || r.question || '';
-    const answerExcerpt = turns.find(t => t.role === 'assistant')?.text || '';
-    const plainExcerpt = [...String(answerExcerpt).replace(/<[^>]*>/g, ' ').replace(/[*#`]/g, '').replace(/\s+/g, ' ').trim()].slice(0, 120).join('');
-    let followUpNumber = 0;
-    let assistantCount = 0;
-    const castHtml = historyCastHtml(r.cast, r.ts);
-    const hasPlate = !!castHtml;
-    const restTurnsHtml = turns.slice(1).map((t, turnIndex) => {
-      const text = String(t.text || '');
-      if (t.role === 'user') followUpNumber++;
-      const label = t.role === 'user' ? `第 ${followUpNumber} 次追问` : (++assistantCount === 1 ? '首次解读' : '回复');
-      const labelHtml = `<span class="history-turn-label">${label}</span>`;
-      if(isUnavailableHistoryReply(r,t))return `<div class="history-turn"><b>旧版解读记录：</b>当时使用的取法限制已取消。以下保留原回复；不会自动重新生成或收费。</div><details class="history-long-turn" data-view="turn-${turnIndex}"><summary>${labelHtml}　查看此前收到的 AI 回复</summary><div class="history-turn history-turn-assistant">${labelHtml}${escapeHtml(text)}</div></details>`;
-      // Split only our own archived metadata marker; never reinterpret AI prose as HTML.
-      const evidenceMarker = '\n\n以下为 AI 判断；格式与引用检查不代表预测正确。规则和其来源事实不重复计为依据。';
-      const evidenceStart = r.readingMode === 'structured' && t.role === 'assistant' ? text.indexOf(evidenceMarker) : -1;
-      if (evidenceStart >= 0) return `<div class="history-turn history-turn-assistant reading-prose">${labelHtml}${formatHistoryProseHtml(text.slice(0, evidenceStart), hasPlate)}</div><details class="history-reading-evidence" data-view="turn-${turnIndex}-evidence"><summary>查看依据与补充说明</summary><div class="reading-prose">${escapeHtml(text.slice(evidenceStart).trim())}</div></details>`;
-      const renderedBody = t.role === 'assistant' ? formatHistoryProseHtml(text, hasPlate) : escapeHtml(text);
-      if (text.length <= 300) return `<div class="history-turn history-turn-${t.role}${t.role === 'assistant' ? ' reading-prose' : ''}">${labelHtml}${renderedBody}</div>`;
-      const preview = text.replace(/\s+/g, ' ').slice(0, 100);
-      return `<details class="history-long-turn" data-view="turn-${turnIndex}"><summary>${labelHtml}<span class="history-turn-preview">${escapeHtml(preview)}…</span><span class="history-expand-label">展开全文</span><span class="history-collapse-label">收起全文</span></summary><div class="history-turn history-turn-${t.role}${t.role === 'assistant' ? ' reading-prose' : ''}">${labelHtml}${renderedBody}</div></details>`;
-    }).join('');
-    const isPrompt = r.type === 'prompt';
-    const tagHtml = isPrompt
-      ? `<span class="history-item-tag">提示词导出</span>`
-      : `<span class="history-item-tag">首次解读${Math.max(0, roundCount - 1) ? ` · ${roundCount - 1}次追问` : ''}</span>`;
-    // roleLabel/styleLabel 是后加的字段，早于这次改动生成的老记录里没有，
-    // 这里做兼容：没有就不拼这一截，不显示"undefined · undefined"这种东西。
-    const configLabel = r.roleLabel ? escapeHtml(`${r.roleLabel}${r.styleLabel ? '·' + r.styleLabel : ''}`) : '';
-    const compatibleMeta = `${r.totalTokens == null ? '未返回用量' : `token共${r.totalTokens}`} · 当前为自定义接口，费用以服务商账单为准`;
-    const baseMetaText = isPrompt
-      ? '未直接调用AI，仅生成提示词'
-      : r.externalOnly ? (r.readingMode === 'structured' ? '外部 AI 回复，本站未产生 API 费用' : '外部 AI 回复 · 未核对') : r.provider === 'compatible' ? compatibleMeta : `token共${r.totalTokens||0} · 约¥${(r.costYuan||0).toFixed(4)}`;
-    const metaText = configLabel ? `${baseMetaText} · ${configLabel}` : baseMetaText;
-    const questionHtml = `<div class="history-turn history-turn-user history-q-top"><b>问：</b>${escapeHtml(firstQuestion)}</div>`;
-    // roleCustomText/styleCustomText 是这次改动新加的字段，只有"当时选的正是自定义档"才会
-    // 有内容——存的是那一刻"设置"里自定义人设/风格文本框的原文快照。之前只存了"自定义人设"
-    // 这四个字的标签，用户后来改动或清空设置面板里的自定义文字后，旧记录就再也看不出当时
-    // 具体写的是什么、没法准确复现那次到底按什么规则断的；现在把原文一并存进快照。
-    // 老记录（这次改动之前生成的）没有这两个字段，下面兼容处理成空字符串，不额外显示。
-    const customConfigParts = [];
-    if(r.roleCustomText) customConfigParts.push(`<div class="history-turn history-custom-config"><b>当时的自定义人设：</b>${escapeHtml(r.roleCustomText)}</div>`);
-    if(r.styleCustomText) customConfigParts.push(`<div class="history-turn history-custom-config"><b>当时的自定义风格：</b>${escapeHtml(r.styleCustomText)}</div>`);
-    const customConfigHtml = customConfigParts.join('');
-    const plateHtml = castHtml ? `<details class="history-plate" data-view="plate"><summary>查看当时卦盘</summary>${castHtml}</details>` : '';
-    const group = historyGroupLabel(r.ts);
-    const groupHeading = group !== lastGroup ? `<h4 class="history-group-title">${group}</h4>` : '';
+  const registration = loadRegistrations();
+  const reviewIndex = new Map();
+  const now = new Date();
+  for (const key of ['pending', 'overdue', 'reviewed']) {
+    for (const entry of registrationReviewList(registration.entries, key, now).entries) reviewIndex.set(entry.historyId, key);
+  }
+  const feedbackIndex = new Map(feedback.entries.map(entry => [entry.historyId, entry.outcome]));
+  records = registeredRows(history, registration, feedback).map(record => {
+    const outcome = feedbackIndex.get(String(record.id));
+    const result = outcome && !['pending', 'unclear'].includes(outcome);
+    const reviewState = reviewIndex.get(String(record.id)) || (outcome ? result ? 'reviewed' : 'pending' : '');
+    return {...record, reviewState};
+  });
+  if (!records.length) {
+    search.value = '';
+    filter = 'all';
+  }
+  const query = search.value.trim().toLocaleLowerCase();
+  const rows = records.filter(record => {
+    if (filter !== 'all' && record.reviewState !== filter && !(filter === 'pending' && record.reviewState === 'overdue')) return false;
+    const cast = record.cast;
+    const outcome = OUTCOMES[feedbackIndex.get(String(record.id))] || '';
+    return !query || [historyTurnsOf(record)[0]?.text, ...guaNames(record), cast?.palaceText,
+      cast?.canonical?.display?.palace_text, outcome].join(' ').toLocaleLowerCase().includes(query);
+  });
+  const focused = document.activeElement?.closest('.history-item')?.dataset.id;
+  search.closest('.history-search').hidden = filters.hidden = !records.length;
+  historyCount.textContent = history.length;
+  el('aiHistorySearchCount').textContent = `显示 ${rows.length} 条，共 ${records.length} 条`;
+  for (const button of filters.children) button.setAttribute('aria-pressed', String(button.dataset.journalFilter === filter));
+  historyEmpty.hidden = Boolean(rows.length);
+  historyEmpty.innerHTML = records.length && !rows.length ? '<p>没有符合条件的记录。</p>' : emptyMarkup;
+  historyList.hidden = !rows.length;
+  let lastGroup;
+  historyList.innerHTML = rows.map(record => {
+    const turns = historyTurnsOf(record);
+    const firstAnswer = turns.find(turn => turn.role === 'assistant');
+    const { directionLabel } = extractDirectionAndProse(firstAnswer?.text);
+    const group = historyGroupLabel(record.ts, now);
+    const heading = group !== lastGroup ? `<h4 class="history-group-title">${group}</h4>` : '';
     lastGroup = group;
-    return `${groupHeading}
-    <div class="history-item journal-entry" data-id="${escapeHtml(String(r.id))}">
-      <button type="button" class="history-item-head" data-action="toggle" aria-expanded="false" aria-controls="history-body-${index}">
-        <span class="history-item-q">${escapeHtml(firstQuestion)}</span>
-        ${r.readingMode === 'structured' ? '<span class="history-item-tag">结构化</span>' : ''}${tagHtml}
-        <span class="history-item-time">${formatTime(r.ts)}</span>
-      </button>
-      <div class="history-item-meta">${metaText}</div>
-      ${plainExcerpt ? `<div class="history-preview">${escapeHtml(plainExcerpt)}${plainExcerpt.length >= 120 ? '…' : ''}</div>` : ''}
-      <div class="history-fold accordion-expand" inert><div class="accordion-inner"><div id="history-body-${index}" class="history-item-body" tabindex="0" role="region" aria-label="历史记录详情，可滚动">${questionHtml}${restTurnsHtml}${customConfigHtml}${feedbackHtml(r, feedback)}${plateHtml}</div></div></div>
-      <button type="button" class="history-item-del ghost-action ghost-danger" data-action="delete">删除这条</button>
-    </div>
-  `;
+    const followups = turns.slice(1).filter(turn => turn.role === 'user').length;
+    const state = statuses[record.reviewState] || (record.standalone ? '留存' : followups ? `${followups} 次追问` : record.type === 'prompt' ? '提示词' : '');
+    const stamp = new Date(record.ts);
+    const date = record.ts && Number.isFinite(stamp.getTime()) ? `${stamp.getMonth()+1}/${stamp.getDate()}` : '';
+    return `${heading}<div class="history-item" data-id="${esc(String(record.id))}">
+      <button type="button" class="history-item-head">
+        <span class="history-item-q">${esc(turns[0]?.text || record.question || '未填写问题')}</span>
+        <span class="history-item-meta"><span class="journal-entry-gua">${esc(guaNames(record).join(' → '))}</span>
+        ${directionLabel ? `<span class="journal-direction">${esc(directionLabel)}</span>` : ''}
+        ${date ? `<time>${date}</time>` : ''}
+        ${state ? `<span class="journal-entry-state${record.reviewState === 'overdue' ? ' is-overdue' : ''}">${record.standalone ? '独立 · ' : ''}${state}</span>` : ''}</span>
+      </button></div>`;
   }).join('');
-  for (const [index, item] of [...historyList.querySelectorAll('.history-item')].entries()) {
-    const view = views.get(item.dataset.id);
-    if (view) {
-      item.classList.toggle('expanded', view.expanded);
-      setAccordion(item.querySelector('.history-fold'), view.expanded, true);
-      item.querySelector('.history-item-head').setAttribute('aria-expanded', String(view.expanded));
-      for (const details of item.querySelectorAll('details')) details.open = view.open.includes(details.dataset.view);
-      item.querySelector('.history-item-body').scrollTop = view.scroll;
-      for (const [field, value] of view.feedbackDraft) {
-        const input = item.querySelector(`[data-feedback="${field}"]`);
-        if (input) input.value = value;
-      }
-      for (const [field,value,checked] of view.registrationDraft) {
-        const input=item.querySelector(`[data-registration="${field}"]`);
-        if(input){input.value=value;if(input.type==='checkbox')input.checked=checked;}
-      }
-    }
-    if (item.dataset.id === focusId) {
-      const target = focusView ? [...item.querySelectorAll('details')].find(d => d.dataset.view === focusView)?.querySelector('summary')
-        : focusAction ? [...item.querySelectorAll('[data-action]')].find(n => n.dataset.action === focusAction) : item.querySelector('.history-item-body');
-      target?.focus({preventScroll: true});
-    }
-    const plate = item.querySelector('.history-plate');
-    if (plate) mountHistoryRulesOnOpen(plate, list[index].cast);
-  }
+  if (focused && view === 'list') (listButton(focused) || el('journalBackupBtn')).focus({preventScroll:true});
+  const overdue = [...reviewIndex.values()].filter(state => state === 'overdue').length;
+  el('registrationDueBanner').hidden = overdue === 0 || filter === 'overdue';
+  el('registrationDueText').textContent = `${overdue} 条判断已逾期，待记录实际结果`;
+  el('openJournalBtn').toggleAttribute('data-has-overdue', overdue > 0);
+  const management = el('clearHistoryBtn').closest('.journal-management');
+  if (!history.length && management.contains(document.activeElement)) el('journalBackBtn').focus({preventScroll:true});
+  management.hidden = aiStats.closest('.history-stats').hidden = !history.length;
+  el('exportFeedbackBtn').hidden = !records.length;
   renderStats();
-  renderRegistrationLibrary();
-  const overdue = overdueRegistrationCount();
-  const dueBanner = document.getElementById('registrationDueBanner');
-  const dueText = document.getElementById('registrationDueText');
-  if (dueBanner && dueText) {
-    dueBanner.hidden = overdue === 0;
-    dueText.textContent = overdue ? `有 ${overdue} 条判断登记已过截止日期，待记录实际结果` : '';
+  if (el('registrationLibrary').open) renderRegistrationLibrary();
+
+  if (view === 'detail' && selected) {
+    const current = records.find(record => String(record.id) === String(selected.id));
+    if (!current) {
+      returnToJournalList();
+      return;
+    }
+    captureDraft();
+    const active = document.activeElement;
+    const field = active?.matches('input, select, textarea') ? active : null;
+    const fieldIndex = [...review.querySelectorAll('input, select, textarea')].indexOf(field);
+    dismissJournalLayer(false);
+    selected = current;
+    const position = scroll.scrollTop;
+    const highlighted = plate.querySelector('[data-history-line].is-linked-highlight')?.dataset.historyLine;
+    const savedPlate = plate.firstElementChild && JSON.stringify(detail.castSnapshot) === JSON.stringify(current.cast);
+    const nodes = savedPlate ? [...plate.childNodes] : null;
+    renderDetail(registration, feedback);
+    if (nodes) plate.append(...nodes);
+    if (tab === 'plate') ensurePlate();
+    if (highlighted && !nodes) plate.querySelector(`[data-history-line="${highlighted}"]`)?.classList.add('is-linked-highlight');
+    scroll.scrollTop = position;
+    const nextField = review.querySelectorAll('input, select, textarea')[fieldIndex];
+    if (nextField) nextField.focus({preventScroll:true});
+    else if (detail.contains(active) === false && active?.isConnected === false) tabs.querySelector('[aria-selected=true]').focus({preventScroll:true});
   }
-  document.getElementById('openJournalBtn')?.toggleAttribute('data-has-overdue', overdue > 0);
-  if (shouldRefocus) document.querySelector('#journalBackup > summary')?.focus({preventScroll: true});
 }
 
-export { historyCastHtml, renderStats, renderHistory };
+export { renderStats, renderHistory };

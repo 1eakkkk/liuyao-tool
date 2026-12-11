@@ -84,7 +84,9 @@ try {
       assert(await chip.evaluate(node => node.classList.contains('is-linked-highlight')));
       await page.locator('#readingRegistration > summary').click();
       await page.locator('#openReadingRegistrationBtn').click();
-      assert(await page.locator('#journalDialog [data-view="registration"][open]').isVisible());
+      assert(await page.locator('#journalReview [data-view="registration"][open]').isVisible());
+      assert(await page.locator('#journalReview [data-feedback="outcome"]').isVisible());
+      assert.equal(await page.locator('#journalTabReview').getAttribute('aria-selected'), 'true');
       await page.keyboard.press('Escape');
       await page.locator('#journalDialog').waitFor({state: 'hidden'});
     }
@@ -113,7 +115,8 @@ try {
     assert.equal(await page.locator('.history-item').count(), 1);
     await page.locator('.history-item-head').first().click();
     assert(await page.locator('.history-turn-assistant').first().isVisible());
-    assert((await page.locator('.history-item-body').textContent()).includes('第 1 次追问'));
+    assert((await page.locator('#journalReading').textContent()).includes('第 1 次追问'));
+    await page.locator('#journalBackBtn').click();
     await page.locator('#closeJournalBtn').click();
     await page.locator('#journalDialog').waitFor({state: 'hidden'});
 

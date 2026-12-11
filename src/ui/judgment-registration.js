@@ -74,7 +74,7 @@ export function registrationHtml(record,data=loadRegistrations(),{standalone=fal
 }
 export function bindRegistrations(list,loadHistory,render,toast,download){list.addEventListener('click',async event=>{
  const button=event.target.closest('[data-action]');if(!button?.dataset.action.startsWith('registration-'))return;
- const item=button.closest('.history-item,.registration-record'),get=k=>item.querySelector(`[data-registration="${k}"]`),message=t=>{get('status').textContent=t;};button.disabled=true;
+ const item=button.closest('.history-item,.history-detail,.registration-record'),get=k=>item.querySelector(`[data-registration="${k}"]`),message=t=>{get('status').textContent=t;};button.disabled=true;
  try{if(button.dataset.action==='registration-export'){const entry=loadRegistrations().entries.find(e=>e.id===button.dataset.registrationId);if(!entry||!await verifyRegistration(entry)){message('登记内容校验失败，未导出；请保留本地数据。');return;}download(registrationExport(entry));return;}
  let ok;if(button.dataset.action==='registration-create'){const record=loadHistory().find(r=>String(r.id)===item.dataset.id);ok=record&&await registerJudgment(record,{claim:get('claim').value,criterion:get('criterion').value,deadline:get('deadline').value,notOccurred:get('notOccurred').checked});}
  else ok=await recordObservation(button.dataset.registrationId,{outcome:get('outcome').value,note:get('note').value,observedOn:get('observedOn').value});

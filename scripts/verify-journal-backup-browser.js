@@ -51,7 +51,7 @@ async function assertFits(page, selector) {
   const fits = await page.locator(selector).evaluate(element => {
     const rect = element.getBoundingClientRect();
     const dialog = element.closest('dialog').getBoundingClientRect();
-    const body = element.closest('.drawer-body');
+    const body = element.closest('dialog').querySelector('.drawer-body');
     return rect.left >= dialog.left && rect.right <= dialog.right &&
       rect.top >= dialog.top && rect.bottom <= dialog.bottom && body.scrollWidth <= body.clientWidth + 1;
   });
@@ -71,7 +71,7 @@ async function verifyEmptyJournal(page, engine, theme) {
     assert(await page.locator(selector).isHidden(), `empty journal hides ${selector}`);
   }
   await expectText(page, '#historyEmpty', '还没有问卦记录');
-  await assertFits(page, '#journalBackup > summary');
+  await assertFits(page, '#journalBackupBtn');
   await page.screenshot({path: `${output}/${engine}-empty-${theme}.png`});
 }
 
@@ -85,27 +85,28 @@ async function verify(engine) {
     });
     sessions.push(sender);
     await assertDrawerEdge(sender.page, '#journalDialog');
-    assert(await sender.page.locator('.history-stats').evaluate(details =>
-      !details.open && getComputedStyle(details.querySelector('.acc-plus')).transform === 'none'));
+    await sender.page.screenshot({path: `${output}/${engine}-with-records.png`});
+    await sender.page.locator('#journalBackupBtn').click();
     assert(await sender.page.evaluate(() => {
       const rect = selector => document.querySelector(selector).getBoundingClientRect();
-      return ['.history-search', '.history-toolbar', '.history-stats', '#journalBackup'].every((selector, i, rows) =>
+      return ['#journalBackup', '.history-stats', '#registrationLibrary'].every((selector, i, rows) =>
         i === 0 || rect(selector).top - rect(rows[i - 1]).bottom >= 11.5);
-    }), 'search, record count and foldouts have distinct vertical spacing');
+    }), 'backup, usage and registration controls have distinct spacing');
     assert(await sender.page.locator('#registrationLibrary > summary').evaluate(summary => {
       const label = summary.querySelector('.registration-summary-label');
       const count = label.querySelector('#registrationCount');
-      const icon = summary.querySelector('.acc-plus');
+      const icon = summary.querySelector('.journal-chevron');
       return count.getBoundingClientRect().right < summary.getBoundingClientRect().left + summary.clientWidth / 2 &&
         icon.getBoundingClientRect().left > label.getBoundingClientRect().right &&
-        summary.querySelectorAll('.acc-plus').length === 1;
-    }), 'registration count stays by the label, with a single right-side icon');
-    await sender.page.screenshot({path: `${output}/${engine}-with-records.png`});
+        summary.querySelectorAll('.journal-chevron').length === 1;
+    }), 'registration count stays by the label, with a single right-side arrow');
     const usage = sender.page.locator('.history-stats > summary');
+    const arrow = usage.locator('.journal-chevron');
+    const closed = await arrow.evaluate(icon => getComputedStyle(icon).transform);
+    assert.equal(await usage.evaluate(node => node.parentElement.open), false);
     await usage.click();
-    assert(await usage.locator('.acc-plus').evaluate(icon => getComputedStyle(icon).transform !== 'none'));
+    assert.notEqual(await arrow.evaluate(icon => getComputedStyle(icon).transform), closed);
     await usage.click();
-    await sender.page.locator('#journalBackup > summary').click();
     await sender.page.screenshot({path: `${output}/${engine}-backup-expanded.png`});
     const exporting = sender.page.waitForEvent('download');
     await sender.page.locator('#exportJournalBackupBtn').click();
@@ -118,6 +119,18 @@ async function verify(engine) {
     await expectText(sender.page, '#journalBackupStatus', '已生成卦簿备份文件');
     await sender.page.screenshot({path: `${output}/${engine}-desktop-export.png`});
 
+    await sender.page.locator('#journalBackupCrypto > summary').click();
+    await sender.page.locator('#journalBackupPassphrase').fill('browser-test-passphrase');
+    const waiting = sender.page.waitForEvent('download');
+    await sender.page.locator('#exportJournalBackupBtn').click();
+    const encrypted = await waiting;
+    assert.match(encrypted.suggestedFilename(), /backup-encrypted/);
+    const encryptedText = await fs.readFile(await encrypted.path(), 'utf8');
+    assert(!encryptedText.includes(fixture.registration.snapshot.answer));
+    await sender.page.locator('#journalBackBtn').click();
+    await sender.page.locator('#journalBackupBtn').click();
+    assert.equal(await sender.page.locator('#journalBackupPassphrase').inputValue(), '');
+
     const quota = JSON.stringify([Date.now() - 3000, Date.now() - 2000, Date.now() - 1000]);
     const history = Array.from({length: HISTORY_MAX}, (_, i) => ({id: i, ts: i + 1, question: '已有的本机记录'}));
     const local = {
@@ -127,7 +140,7 @@ async function verify(engine) {
     const receiver = await journal(browser, 390, 'dark', local);
     sessions.push(receiver);
     const page = receiver.page;
-    await page.locator('#journalBackup > summary').click();
+    await page.locator('#journalBackupBtn').click();
     const readStorage = key => page.evaluate(key => localStorage.getItem(key), key);
     assert(await page.locator('#journalBackupFile').isHidden());
     await upload(page, '{"broken":');
@@ -160,6 +173,11 @@ async function verify(engine) {
     await expectText(page, '#journalBackupStatus', '已存在 3 条');
     assert(await page.locator('#journalBackupPreview').isHidden());
 
+    await upload(page, encryptedText);
+    await page.locator('#journalBackupPassphrase').fill('browser-test-passphrase');
+    await page.locator('#decryptJournalBackupBtn').click();
+    await expectText(page, '#journalBackupStatus', '已存在 3 条');
+
     const narrow = await journal(browser, 320, 'light');
     sessions.push(narrow);
     const narrowPage = narrow.page;
@@ -167,7 +185,7 @@ async function verify(engine) {
     const dark = await journal(browser, 390, 'dark');
     sessions.push(dark);
     await verifyEmptyJournal(dark.page, engine, 'dark');
-    await dark.page.locator('#journalBackup > summary').click();
+    await dark.page.locator('#journalBackupBtn').click();
     await assertFits(dark.page, '#chooseJournalBackupBtn');
     await dark.page.screenshot({path: `${output}/${engine}-390-dark-backup-expanded.png`});
     await dark.page.locator('#closeJournalBtn').click();
@@ -177,19 +195,10 @@ async function verify(engine) {
     await expectText(dark.page, '#settingsFeedback', 'Key 不能为空');
     assert(await dark.page.locator('#settingsFeedback').evaluate(toast => getComputedStyle(toast).position === 'absolute'));
 
+    await narrowPage.locator('#journalBackupBtn').click();
     await narrowPage.locator('#registrationLibrary > summary').click();
-    await narrowPage.locator('#exportFeedbackBtn').click();
-    await expectText(narrowPage, '#journalFeedback', '还没有保存的结果反馈或判断登记');
-    assert(await narrowPage.locator('#journalFeedback').evaluate(toast => {
-      const drawer = toast.closest('dialog');
-      const bounds = drawer.getBoundingClientRect();
-      const message = toast.getBoundingClientRect();
-      return toast.parentElement === drawer && getComputedStyle(toast).position === 'absolute' &&
-        message.top >= bounds.top && message.bottom <= bounds.bottom &&
-        message.left >= bounds.left && message.right <= bounds.right;
-    }), 'export feedback overlays the drawer outside the scrollable content and fits within its bounds');
+    assert(await narrowPage.locator('#exportFeedbackBtn').isHidden());
     await narrowPage.locator('#registrationLibrary > summary').click();
-    await narrowPage.locator('#journalBackup > summary').click();
     let emptyDownloads = 0;
     narrowPage.on('download', () => emptyDownloads++);
     await narrowPage.locator('#exportJournalBackupBtn').click();

@@ -665,23 +665,39 @@
 </dialog>
 
 <dialog id="journalDialog" class="journal-dialog drawer-panel" aria-labelledby="journalTitle">
-  <div class="sheet-grip drawer-grabber" aria-hidden="true"></div>
   <header class="journal-header drawer-header">
+    <button type="button" id="journalBackBtn" class="journal-tool" hidden>‹ 卦簿</button>
     <h2 id="journalTitle">我的卦簿</h2>
-    <button type="button" id="closeJournalBtn" class="settings-close" aria-label="关闭卦簿">✕</button>
+    <div class="journal-header-actions">
+      <button type="button" id="journalBackupBtn" class="journal-tool">备份</button>
+      <button type="button" id="journalMoreBtn" class="journal-tool" aria-label="更多记录操作" aria-expanded="false" aria-controls="journalMore" hidden>···</button>
+      <button type="button" id="closeJournalBtn" class="settings-close" aria-label="关闭卦簿">✕</button>
+    </div>
   </header>
+  <div class="journal-tabs" id="journalTabs" role="tablist" aria-label="卦簿记录" hidden>
+    <button type="button" id="journalTabReading" role="tab" aria-selected="true" aria-controls="journalReading" data-journal-tab="reading">解读</button>
+    <button type="button" id="journalTabPlate" role="tab" aria-selected="false" aria-controls="journalPlate" data-journal-tab="plate" tabindex="-1">原卦</button>
+    <button type="button" id="journalTabReview" role="tab" aria-selected="false" aria-controls="journalReview" data-journal-tab="review" tabindex="-1">复盘<span class="journal-review-dot" hidden></span></button>
+  </div>
   <div class="journal-body drawer-body">
-      <div class="history-panel" id="historyPanel">
-        <div class="history-heading"><h3>问卦记录</h3><span>保存在当前浏览器</span></div>
+    <div class="history-panel" id="historyPanel">
+      <section id="journalListView">
+        <span id="historyCount" hidden>0</span>
         <div class="history-search" hidden>
           <label class="visually-hidden" for="aiHistorySearch">查找问过的事</label>
           <input type="search" class="search-input-well" id="aiHistorySearch" placeholder="搜问题、卦名或卦宫" autocomplete="off">
-          <output id="aiHistorySearchCount" aria-live="polite"></output>
+          <output class="visually-hidden" id="aiHistorySearchCount" aria-live="polite"></output>
         </div>
-        <div class="history-toolbar" hidden>
-          <span class="ai-status">共 <span id="historyCount">0</span> 条 · 仅存当前浏览器</span>
+        <div id="journalFilters" class="journal-filters" role="group" aria-label="筛选问卦记录" hidden>
+          <button type="button" data-journal-filter="all" aria-pressed="true">全部</button>
+          <button type="button" data-journal-filter="pending" aria-pressed="false">待复盘</button>
+          <button type="button" data-journal-filter="overdue" aria-pressed="false">已逾期</button>
+          <button type="button" data-journal-filter="reviewed" aria-pressed="false">已有结果</button>
         </div>
-        <details class="history-stats" hidden><summary>累计用量</summary><div class="ai-stats" id="aiStats"></div></details>
+        <div class="registration-due-banner" id="registrationDueBanner" hidden>
+          <span id="registrationDueText"></span>
+          <button type="button" class="journal-tool" id="gotoOverdueRegistrationsBtn">去复盘</button>
+        </div>
         <div class="history-empty" id="historyEmpty">
           <svg class="history-empty-icon" viewBox="0 0 64 64" aria-hidden="true">
             <circle cx="32" cy="32" r="27"/>
@@ -690,10 +706,17 @@
             <circle class="eye" cx="32" cy="45.5" r="3"/>
           </svg>
           <strong>还没有问卦记录</strong>
-          <p>完成解读后会在这里显示，已有备份也可以从下方恢复。</p>
+          <p>完成解读后会在这里显示，已有备份也可以从「备份」恢复。</p>
         </div>
-        <details class="journal-backup" id="journalBackup">
-          <summary>备份与恢复</summary>
+        <div class="history-list" id="historyList" hidden></div>
+      </section>
+      <article id="journalDetail" class="history-detail" hidden>
+        <section id="journalReading" role="tabpanel" aria-labelledby="journalTabReading" tabindex="0"></section>
+        <section id="journalPlate" role="tabpanel" aria-labelledby="journalTabPlate" tabindex="0" hidden></section>
+        <section id="journalReview" role="tabpanel" aria-labelledby="journalTabReview" tabindex="0" hidden></section>
+      </article>
+      <section id="journalBackupView" hidden>
+        <section class="journal-backup" id="journalBackup" aria-label="备份与恢复">
           <div class="journal-backup-content">
             <p class="hint">问题、回答和备注会原样写入明文备份，请妥善保管文件。</p>
             <div class="journal-backup-actions">
@@ -718,17 +741,13 @@
               <summary>口令加密选项（选填）</summary>
               <div class="journal-backup-crypto-body">
                 <label for="journalBackupPassphrase">加密/解密口令（至少 8 位；留空则按普通明文导出）</label>
-                <input type="password" id="journalBackupPassphrase" class="setting-input" autocomplete="new-password" maxlength="128" placeholder="填写口令后点击上方导出即自动加密">
+                <input type="password" id="journalBackupPassphrase" class="setting-input" autocomplete="new-password" maxlength="128" placeholder="输入备份口令">
                 <button type="button" class="ai-btn ghost" id="decryptJournalBackupBtn" hidden>用口令解密并预览</button>
               </div>
             </details>
           </div>
-        </details>
-        <div class="history-list" id="historyList" hidden></div>
-        <div class="registration-due-banner" id="registrationDueBanner" hidden>
-          <span id="registrationDueText"></span>
-          <button type="button" class="ai-btn ghost" id="gotoOverdueRegistrationsBtn">去复盘</button>
-        </div>
+        </section>
+        <details class="history-stats" hidden><summary>累计用量</summary><div class="ai-stats" id="aiStats"></div></details>
         <details class="history-feedback registration-library" id="registrationLibrary">
           <summary><span class="registration-summary-label">判断登记 <span id="registrationCount">0</span></span></summary>
           <div id="registrationRecords"></div>
@@ -749,8 +768,19 @@
           </details>
         </details>
         <div class="journal-management" hidden><button class="ai-btn ghost quiet danger" id="clearHistoryBtn">清空历史</button></div>
-      </div>
+      </section>
+    </div>
   </div>
+  <div id="journalMore" class="journal-popover" role="group" aria-label="记录操作" hidden>
+    <button type="button" class="journal-tool" id="copyJournalReadingBtn">复制全文</button>
+    <button type="button" class="journal-tool ghost-danger history-item-del" data-action="delete">删除这条</button>
+    <button type="button" class="journal-tool" data-action="close-journal">关闭卦簿</button>
+  </div>
+  <section id="journalLinePeek" class="journal-popover journal-line-peek" role="region" aria-labelledby="journalLineTitle" hidden>
+    <header><strong id="journalLineTitle"></strong><button type="button" class="journal-tool" id="journalLineClose" aria-label="关闭单爻速览">✕</button></header>
+    <p id="journalLineFacts"></p>
+    <button type="button" class="journal-tool" id="journalSeePlate">看全盘 ›</button>
+  </section>
   <p id="journalFeedback" class="toast-pill drawer-toast" role="status" aria-live="polite"></p>
 </dialog>
 

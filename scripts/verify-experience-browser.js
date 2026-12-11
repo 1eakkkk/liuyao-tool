@@ -66,23 +66,41 @@ try {
     const journalBox=await journal.boundingBox();
     check(journalBox.x>=0&&journalBox.x+journalBox.width<=width+1,'Journal stays within viewport after entrance',width);
     if (width<=640) {
+      check(journalBox.x === 0 && Math.abs(journalBox.width - width) < 1, 'Phone journal reaches both edges', width);
+      check(await journal.locator('.sheet-grip').count() === 0, 'Phone journal uses explicit navigation', width);
+    }
+    await page.locator('#aiHistorySearch').fill('学习计划');
+    await page.locator('.history-item-head').first().click();
+    await page.locator('#journalMoreBtn').click();
+    const confirmation = page.locator('#confirmOverlay');
+    check(await page.locator('.history-item-del').evaluate(btn => {
+      const style = getComputedStyle(btn);
+      return style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.boxShadow === 'none';
+    }), 'Delete uses an unfilled text action', width);
+    await page.locator('.history-item-del').click();
+    await confirmation.waitFor({state:'visible'});
+    const confirmationCancel = await journal.evaluate(node => !node.dispatchEvent(new Event('cancel', {cancelable:true})));
+    check(confirmationCancel, 'Dialog cancel is prevented while confirmation is open', width);
+    await confirmation.waitFor({state:'hidden'});
+    check(await page.locator('#journalMore').isVisible(), 'Cancel closes only the confirmation', width);
+    await page.keyboard.press('Escape');
+    check(await page.locator('#journalMore').isHidden() && await activeId()==='journalMoreBtn', 'Escape returns focus to More', width);
+    await page.locator('#journalBackBtn').click();
+    check(await page.locator('#aiHistorySearch').inputValue()==='学习计划', 'Back preserves the search', width);
+    await page.locator('#closeJournalBtn').click();
+    await journal.waitFor({state:'hidden'});
+    await page.locator('#openJournalBtn').click();
+    check(await page.locator('#aiHistorySearch').inputValue()==='学习计划', 'Journal preserves a search while records exist', width);
+    check(await page.locator('.journal-body').evaluate(node => node.scrollTop===0), 'Reopening starts at the top', width);
+    await page.locator('#journalBackupBtn').click();
+    if (width<=640) {
       check(await page.locator('.journal-body').evaluate(scroller=>{
         scroller.scrollTop=scroller.scrollHeight;
         const action=scroller.querySelector('#clearHistoryBtn').getBoundingClientRect();
         return action.top>=scroller.getBoundingClientRect().top && scroller.getBoundingClientRect().bottom-action.bottom>=23;
       }),'Clear history is fully visible above the bottom safe space',width);
-      check(await page.locator('.history-item-del').first().evaluate(btn=>{
-        const style=getComputedStyle(btn);
-        return style.backgroundColor==='rgba(0, 0, 0, 0)' && style.boxShadow==='none';
-      }),'Deleting a single record uses an unfilled text action',width);
     }
-    await page.locator('#aiHistorySearch').fill('学习计划');
-    await page.locator('#closeJournalBtn').click();
-    await journal.waitFor({state:'hidden'});
-    await page.locator('#openJournalBtn').click();
-    check(await page.locator('#aiHistorySearch').inputValue()==='学习计划','Journal preserves a search while records exist',width);
     const historyBefore=await page.evaluate(()=>localStorage.getItem('liuyao_interpret_history'));
-    const confirmation=page.locator('#confirmOverlay');
     await page.locator('#clearHistoryBtn').click();
     await confirmation.waitFor({state:'visible'});
     check(await activeId()==='confirmCancelBtn','History confirmation receives focus above the journal',width);
@@ -107,6 +125,7 @@ try {
     check(await journalFeedback.isVisible()&&(await journalFeedback.textContent()).includes('历史记录已清空'),'Clear-history success feedback is visible inside the journal',width);
     check(await journal.isVisible(),'Confirmed clear keeps the journal available',width);
     await screenshot('journal-feedback');
+    await page.locator('#journalBackBtn').click();
     check(await page.locator('#aiHistorySearch').isHidden()&&await page.locator('#clearHistoryBtn').isHidden(),'Empty journal hides search and clear-history actions',width);
     check(await activeId()!=='clearHistoryBtn','Clearing history moves focus away from the hidden action',width);
     await page.keyboard.press('Escape');
@@ -120,21 +139,22 @@ try {
     await page.keyboard.press('Escape');await page.keyboard.press('Escape');await page.keyboard.press('Escape');
     await journal.waitFor({state:'hidden'});
     check(await activeId()==='openJournalBtn','Repeated Escape during entrance still closes the journal',width);
-    await page.locator('#openJournalBtn').click();
-    await page.mouse.click(2,width<=640?4:450);
-    await journal.waitFor({state:'hidden'});
-    check(await activeId()==='openJournalBtn','Backdrop click closes the journal and restores focus',width);
-    if (width<=640) {
+    if (width>640) {
       await page.locator('#openJournalBtn').click();
-      const gripTarget = journal.locator('.sheet-grip');
+      await page.mouse.click(2,450);
+      await journal.waitFor({state:'hidden'});
+      check(await activeId()==='openJournalBtn','Backdrop click closes the desktop journal and restores focus',width);
+    } else {
+      await page.locator('#openSettingsBtn').click();
+      const gripTarget = page.locator('#aiSettings .sheet-grip');
       await gripTarget.hover();
       const grip = await gripTarget.boundingBox();
       await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);
       await page.mouse.down();
       await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2+105,{steps:4});
       await page.mouse.up();
-      await journal.waitFor({state:'hidden'});
-      check(await activeId()==='openJournalBtn','Grip dismissal returns focus',width);
+      await page.locator('#aiSettings').waitFor({state:'hidden'});
+      check(await activeId()==='openSettingsBtn','Settings grip dismissal returns focus',width);
     }
 
     const learning=page.locator('.learning-menu');

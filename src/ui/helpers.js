@@ -78,7 +78,7 @@ function escapeHtml(s){
 // "复制没成功"的提示都弹不出来，用户只会看到点了没反应。这里做一层兜底：
 // 不存在时退回旧式 document.execCommand('copy')（造一个临时textarea选中文字执行复制），
 // 两条路都失败，调用方的 .catch() 才会被触发、走到"请长按手动复制"的提示。
-function copyTextToClipboard(text){
+function copyTextToClipboard(text, container = document.body){
   if(navigator.clipboard && typeof navigator.clipboard.writeText === 'function'){
     return navigator.clipboard.writeText(text);
   }
@@ -89,11 +89,11 @@ function copyTextToClipboard(text){
       ta.style.position = 'fixed';
       ta.style.top = '-9999px';
       ta.style.left = '-9999px';
-      document.body.appendChild(ta);
+      container.appendChild(ta);
       ta.focus();
       ta.select();
       const ok = document.execCommand('copy');
-      document.body.removeChild(ta);
+      ta.remove();
       ok ? resolve() : reject(new Error('execCommand复制失败'));
     }catch(e){
       reject(e);

@@ -42,7 +42,12 @@ export function enhanceDetails(details) {
   if (!expand.parentNode) details.append(expand);
   details.classList.add('fold-details');
   if (summary && !summary.hidden) {
-    if (!summary.querySelector('.acc-plus')) addPlus(summary);
+    if (details.closest('#journalDialog')) {
+      const arrow = document.createElement('span');
+      arrow.className = 'journal-chevron';
+      arrow.setAttribute('aria-hidden', 'true');
+      summary.append(arrow);
+    } else if (!summary.querySelector('.acc-plus')) addPlus(summary);
     summary.classList.add('fold-trigger');
   }
   setAccordion(expand, details.open, true);

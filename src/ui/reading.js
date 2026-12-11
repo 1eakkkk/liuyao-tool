@@ -12,6 +12,7 @@ import { archiveUnifiedReading } from '../storage/unified-reading-history.js';
 import { renderHistory, renderStats } from './history-view.js';
 import { loadHistory } from '../storage/history.js';
 import { canRegister } from '../storage/judgment-registration.js';
+import { feedbackSnapshot } from '../storage/outcome-feedback.js';
 import { initializeBackground, selectedBackground, clearBackground } from './background.js';
 import { renderBackgroundSources } from '../ai/output/background-view.js';
 import { isOffline, offlineMessage } from '../pwa/connectivity.js';
@@ -35,9 +36,13 @@ function persist() {
   renderHistory();
   const record = loadHistory().find(item => item.id === session.historyId);
   const reg = el('readingRegistration');
-  if (reg) reg.hidden = !record || !canRegister(record);
+  const canReview = record && feedbackSnapshot(record);
+  const canPreRegister = canReview && canRegister(record);
+  reg.hidden = !canReview;
+  reg.querySelector('summary').firstChild.textContent = canPreRegister ? '本地判断登记' : '结果反馈';
   const btn = el('openReadingRegistrationBtn');
-  if (btn) btn.dataset.historyId = session.historyId;
+  btn.textContent = canPreRegister ? '到卦簿登记这一卦' : '到卦簿记录结果';
+  btn.dataset.historyId = session.historyId;
 }
 
 function appendTokenizedText(target, text) {

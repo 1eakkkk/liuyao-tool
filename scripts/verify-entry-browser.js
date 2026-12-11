@@ -31,6 +31,10 @@ async function verifyPlateImageActions(page, engine) {
   fs.writeFileSync(`test-results/entry/${engine}-plate-moving.png`, initial.data);
 
   await include.click();
+  await page.waitForFunction(previous => {
+    const source = document.getElementById('plateImagePreview').getAttribute('src');
+    return document.getElementById('plateImageIncludeQuestion').getAttribute('aria-checked') === 'true' && source && source !== previous;
+  }, initial.src);
   const included = await readPlateImage(page);
   assert(included.png.height > initial.png.height);
   assert((await page.evaluate(() => window.imageWords.join(''))).includes('后续维护'));
@@ -261,9 +265,11 @@ try {for(const engine of browserEngines()) {
     await page.locator('#openJournalBtn').click();
     const saved = page.locator('.history-item');
     assert.equal(await saved.count(), 1);
-    assert.match(await saved.locator('.history-item-meta').textContent(), /外部 AI 回复/);
     await saved.locator('.history-item-head').click();
-    assert((await saved.locator('.history-turn-assistant').textContent()).includes(text));
+    await page.locator('.journal-record-meta > summary').click();
+    assert.match(await page.locator('.journal-record-meta').textContent(), /外部 AI 回复/);
+    assert((await page.locator('#journalReading .history-turn-assistant').textContent()).includes(text));
+    await page.locator('#journalBackBtn').click();
     await page.locator('#closeJournalBtn').click();
     await page.locator('#journalDialog').waitFor({state:'hidden'});
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('liuyao_cast_log')).length), 1);

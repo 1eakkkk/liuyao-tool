@@ -69,9 +69,9 @@ const PLATE_LEGEND_HTML = `<div class="plate-legend"><span class="plate-legend-s
 // 内容较长、只有部分爻才有，改成卡片下方单独一行小字，不再挤进同一个网格列里。
 // lines：结构化爻数据数组，顺序为初爻(1爻)→上爻(6爻)——renderPlate()里
 // structuredLines.reverse()之后的顺序，或者castData.lines存下来的顺序，两处一致。
-function buildPlateCardsHtml(lines){
+function buildPlateCardsHtml(lines, historical = false){
   if(!Array.isArray(lines)) return '';
-  return lines.slice().reverse().map(ln => { // 6爻卡片在上、1爻在下，跟<table>的显示顺序保持一致
+  return lines.slice().reverse().map((ln, index) => { // 6爻卡片在上、1爻在下，跟<table>的显示顺序保持一致
     let tag = '';
     if(ln.是否世爻) tag += '世';
     if(ln.是否应爻) tag += '应';
@@ -79,18 +79,18 @@ function buildPlateCardsHtml(lines){
     if(ln.是否空亡) tag += '空';
     const tagHtml = tag ? `<span class="plate-card-tag">${tag}</span>` : '';
     const fushenHtml = ln.伏神六亲
-      ? `<div class="plate-card-extra">伏神：${ln.伏神六亲} ${ln.伏神纳甲}(${ln.伏神五行})${ln.伏神与飞神关系 ? '　'+ln.伏神与飞神关系 : ''}</div>` : '';
+      ? `<div class="plate-card-extra">伏神：${escapeHtml(ln.伏神六亲 || '')} ${escapeHtml(ln.伏神纳甲 || '')}(${escapeHtml(ln.伏神五行 || '')})${ln.伏神与飞神关系 ? '　'+escapeHtml(ln.伏神与飞神关系) : ''}</div>` : '';
     const bianHtml = (ln.是否动爻 && ln.变纳甲)
-      ? `<div class="plate-card-extra">变出：${ln.变纳甲}(${ln.变五行})${ln.变六亲}${ln.进退神 ? '　'+ln.进退神 : ''}${ln.回头 ? '　'+ln.回头 : ''}</div>` : '';
+      ? `<div class="plate-card-extra">变出：${escapeHtml(ln.变纳甲 || '')}(${escapeHtml(ln.变五行 || '')})${escapeHtml(ln.变六亲 || '')}${ln.进退神 ? '　'+escapeHtml(ln.进退神) : ''}${ln.回头 ? '　'+escapeHtml(ln.回头) : ''}</div>` : '';
     // 月令/日辰关系：老数据（这次更新前保存的历史记录/未刷新完的会话）没有这两个字段，
     // 都是空字符串，下面两个变量就是空的，不会多出一行"undefined"。
     const yuelingDayHtml = (ln.月令 || ln.日辰关系)
-      ? `<div class="plate-card-extra">${ln.月令 ? '月令：'+ln.月令 : ''}${(ln.月令 && ln.日辰关系) ? '　' : ''}${ln.日辰关系 || ''}</div>` : '';
-    return `<div class="plate-card${ln.是否动爻 ? ' moving' : ''}">
+      ? `<div class="plate-card-extra">${ln.月令 ? '月令：'+escapeHtml(ln.月令) : ''}${(ln.月令 && ln.日辰关系) ? '　' : ''}${escapeHtml(ln.日辰关系 || '')}</div>` : '';
+    return `<div class="plate-card${ln.是否动爻 ? ' moving' : ''}"${historical ? ` data-history-line="${lines.length-index}" tabindex="-1"` : ''}>
       <div class="plate-card-row">
-        <span class="plate-card-pos">${ln.爻位}</span>
-        <span>${ln.六亲}·${spiritDotHtml(ln.六神)}${ln.六神}</span>
-        <span>${ln.纳甲}${ln.五行}·${ln.状态}${tagHtml}</span>
+        <span class="plate-card-pos">${escapeHtml(ln.爻位 || '')}</span>
+        <span>${escapeHtml(ln.六亲 || '')}·${spiritDotHtml(ln.六神)}${escapeHtml(ln.六神 || '')}</span>
+        <span>${escapeHtml(ln.纳甲 || '')}${escapeHtml(ln.五行 || '')}·${escapeHtml(ln.状态 || '')}${tagHtml}</span>
       </div>
       ${yuelingDayHtml}${fushenHtml}${bianHtml}
     </div>`;
