@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "files": {
+    "docs/PHASE_8A_REPORT.md": {
+      "mode": "lf",
+      "sha256": "f782757c2ee643b0bed6be4416cbbac2869e44a8198395456b6a3f8e92948c07"
+    },
+    "docs/PHASE_8B_2A_DESIGN.md": {
+      "mode": "lf",
+      "sha256": "20b80005b4e777e498489d89952d99297869a8c7409c59e26151fc8864a85873"
+    },
+    "docs/PHASE_8B_2C_CANDIDATE_REVISION.md": {
+      "mode": "lf",
+      "sha256": "dbb21810cdac021f50110dcd7297648da08efc3f8122499ad8502e6eb50bfc1d"
+    },
+    "docs/PHASE_8B_DESIGN.md": {
+      "mode": "lf",
+      "sha256": "defc15812de17cd9868f665e2680fb5eccbc079e7b196e7e0e48d7730725ba12"
+    },
+    "docs/REPRODUCIBILITY.md": {
+      "mode": "lf",
+      "sha256": "7a1155fe73a876b5dc756e754cbc6b15ffe12e9a4a1e3cf292ab2051f2e547d3"
+    },
+    "experiments/phase8/query-planning-task-gate/freeze/phase8b2-task-gate-benchmark-1/FREEZE.v2.json": {
+      "mode": "raw",
+      "sha256": "c55d4389440ce845f239265ffd5d5f75b35093e4e4f5fc310b8f8b16ff24a5ae"
+    },
+    "experiments/phase8/query-planning-task-gate/freeze/phase8b2-task-gate-benchmark-1/FREEZE.v2.sha256": {
+      "mode": "raw",
+      "sha256": "67161c2e61598353c864f6a23a8447586f84fe91a7862a741d83b49209d3635f"
+    },
+    "experiments/phase8/query-planning-task-gate/freeze/phase8b2-task-gate-benchmark-1/README.md": {
+      "mode": "raw",
+      "sha256": "ea15c4d8fd58a929fc0c2e48c11bbb6ad8713281b24985f5c4d454547cc371a2"
+    },
+    "experiments/phase8/query-planning-task-gate/README.md": {
+      "mode": "lf",
+      "sha256": "d100d725f6488f4430be2c92ccd651dea3538e15ca6715617c738d1e3c70238d"
+    },
+    "experiments/phase8/query-planning/freeze/phase8b-query-planning-baseline-1/FREEZE.v2.json": {
+      "mode": "raw",
+      "sha256": "f8567161f152a5295965d3beb4eb9df8f5480bb713a01bbaca57f6b0c837401f"
+    },
+    "experiments/phase8/query-planning/freeze/phase8b-query-planning-baseline-1/FREEZE.v2.sha256": {
+      "mode": "raw",
+      "sha256": "4d208f127f423aebb04aed20ac493c81bad292e5c7ed1c8b00b0a37063fd04da"
+    },
+    "experiments/phase8/query-planning/freeze/phase8b-query-planning-baseline-1/README.md": {
+      "mode": "raw",
+      "sha256": "0df933bcc6cd8bb4f843e3db6f621224c0346bdd458e31e2ae59d6d803a25506"
+    },
+    "experiments/phase8/query-planning/README.md": {
+      "mode": "lf",
+      "sha256": "19a1fadf4ecad3ad924cee5fceb0a501b382bf62215cf216f24c88ebe9440579"
+    },
+    "public/vendor/cannon.js": {
+      "mode": "lf",
+      "sha256": "db455862532568091020d9a954f27dd9a73bdef245ba5c3aab629dbab39f6ace"
+    },
+    "scripts/experiments/freeze-identity.js": {
+      "mode": "lf",
+      "sha256": "17677671c6875d815143d0a489d733e171f38f905455fd0d102c7c844d23a3c2"
+    },
+    "scripts/phase8/freeze-query-planning.js": {
+      "mode": "lf",
+      "sha256": "5de0b9c876ec1b745c6748a620afb83379106c481b4ceecefaaa642893e32307"
+    },
+    "scripts/phase8/freeze-task-gate-benchmark.js": {
+      "mode": "lf",
+      "sha256": "425741703bb1d5ce01fff499bfd6d117b13497ae53507432f6eea3993687fac7"
+    },
+    "src/ai/output/availability.js": {
+      "mode": "lf",
+      "sha256": "7018e95085b4ed2d45bfce877c83ec6b339f46171a87612c66b03fe5e072f787"
+    },
+    "src/ai/output/background-view.js": {
+      "mode": "lf",
+      "sha256": "f5189f27f55b0fa78957e6d90b633d47c911f6fcac5ceb8d35a85af360bf6ff0"
+    },
+    "src/ai/output/basis-scope.js": {
+      "mode": "lf",
+      "sha256": "381d945d44a1ec4e2d67368a019f77d665b66cca1fc474f7ed69de6c98aac00f"
+    },
+    "src/ai/output/client.js": {
+      "mode": "lf",
+      "sha256": "63c939ada2543220cfe1ee0c6f0588b6aef05dc40e93967456513d6d76d9c27e"
+    },
+    "src/ai/output/completion.js": {
+      "mode": "lf",
+      "sha256": "f181ff5763ac88817f4622fac4d85417072c7ab059699c0e0488c1fd49ccc077"
+    },
+    "src/ai/output/context.js": {
+      "mode": "lf",
+      "sha256": "77b2d69b74226eae4f4ac95c5881348f7f1e4ea1a580d3f627cf70c9f69eaeb9"
+    },
+    "src/ai/output/contract.js": {
+      "mode": "lf",
+      "sha256": "2c9d87a426f58f10c1b178abdbb2f65f33fabdcd83ab1ab8d2f25d9948de1484"
+    },
+    "src/ai/output/evidence-presentation.js": {
+      "mode": "lf",
+      "sha256": "3d6e88a189973168bb1655b5e8c55e2882b2e3245077219cc124adc460b8dbb2"
+    },
+    "src/ai/output/mapping-admission.js": {
+      "mode": "lf",
+      "sha256": "d2ae1509cbd65299363a14dbcfd5ec89aef380a9b2cdbd5fecd220b1b14f038b"
+    },
+    "src/ai/output/parse.js": {
+      "mode": "lf",
+      "sha256": "a1694045a728d63a54cf5ca80817d77fd63b622fefdbd751c0ef49417bc5caa5"
+    },
+    "src/ai/output/perspective.js": {
+      "mode": "lf",
+      "sha256": "fb8623eebfce835b1793f58577724533b95102f0a36267014e8009d8d53d1dd5"
+    },
+    "src/ai/output/plan-admission.js": {
+      "mode": "lf",
+      "sha256": "50709cf1e348b9c0c57ec74da8da93097fb27397a099e57d2373e3d4b7e32c31"
+    },
+    "src/ai/output/practical.js": {
+      "mode": "lf",
+      "sha256": "8a8b67708da21574050d3917b31adc1fe5fd0e5b0b936e4cdd7bd94c4b09483d"
+    },
+    "src/ai/output/prompt.js": {
+      "mode": "lf",
+      "sha256": "08d8152812cc459ec1e8323702152e7d0972a19f92dc0a9dc3c651ebad231688"
+    },
+    "src/ai/output/relation-reference.js": {
+      "mode": "lf",
+      "sha256": "abab808fdca214a7364c29e4f1a94232073a8375cb3e6978812635d02e9918b5"
+    },
+    "src/ai/output/selection.js": {
+      "mode": "lf",
+      "sha256": "645e51bf70a1e2ea1f9edf7156ade90e2226a10a6df37f0ba9dd7ffd1f294ee6"
+    },
+    "src/ai/output/session.js": {
+      "mode": "lf",
+      "sha256": "faa5f0c1c0d6894ae66b5c732629e60e796ded4e45d5db806e6c4ca652e41ae7"
+    },
+    "src/ai/output/sse.js": {
+      "mode": "lf",
+      "sha256": "7c261cc08eb7c20dcecaad8ca054c36559aeb4d3ba378f2ac5f2659e1c084894"
+    },
+    "src/ai/output/strict-transport.js": {
+      "mode": "lf",
+      "sha256": "c0dfad04c76c55a26abdadc7903154bfb4f7e13d6ad9f4a9c77ebf39557ac24f"
+    },
+    "src/ai/output/view.js": {
+      "mode": "lf",
+      "sha256": "f8681321e5ddeeec18e4d0ab7f65842c63b2da91d47710cec796d8126e0b6fc7"
+    },
+    "src/core/casting.js": {
+      "mode": "lf",
+      "sha256": "aab5e6249287caccdfeebabfcdccaf79e2614dc9750e5baa1daf30c4d315ee0c"
+    },
+    "src/core/constants.js": {
+      "mode": "lf",
+      "sha256": "79f7d5376c81a06e3dd104a0333237ef4f82eb49f89f446f1724018b4b954f1a"
+    },
+    "src/core/fact-check.js": {
+      "mode": "lf",
+      "sha256": "8c010263c3ccd5139df86243187392f5a7ba8edeb4133deff93065345cbee0b5"
+    },
+    "src/core/ganzhi.js": {
+      "mode": "lf",
+      "sha256": "53723e2810e5e660e6464b87ea7a156360cade2bb05bc4d1271318b0f6c729a8"
+    },
+    "src/core/normalize.js": {
+      "mode": "lf",
+      "sha256": "dbdea13cc1290060623f853c4ac942568bd1ef909e3961586210f353bac5a086"
+    },
+    "src/core/overview.js": {
+      "mode": "lf",
+      "sha256": "5b998b8cc6a697aeee58714d4bc0ccc92ba8a1e7a6e53e40a0fa80955db6bab2"
+    },
+    "src/core/physical-settlement.js": {
+      "mode": "lf",
+      "sha256": "998a674af4562c9841dc50b4278201f7a353d9b24faac3591781b1095b59dad7"
+    },
+    "src/core/physics.js": {
+      "mode": "lf",
+      "sha256": "9a58ee95a682300cc0a24e889cc2b40019e99c03d4f4eae40ddbe3feaf325fd3"
+    },
+    "src/core/plate-rules.js": {
+      "mode": "lf",
+      "sha256": "f1da19256dab444069dd8e892c9f59ed33d16a8ff3b967b8c13e81b6a7f9bf60"
+    },
+    "src/core/relations.js": {
+      "mode": "lf",
+      "sha256": "6ad4a99148c6e4e08b9be3214670fbbbc9be7682a8206603a750e9df81d921a2"
+    },
+    "tests/phase8/freeze-identity.test.js": {
+      "mode": "lf",
+      "sha256": "011daf92dd378e4944ba696f6605cd8a1d69b8497e47b4a5db860195a59dd7b4"
+    },
+    "tests/phase8/query-planning-freeze.test.js": {
+      "mode": "lf",
+      "sha256": "379cb097d3242c42d319ec9364babb5013190668c742492c56e2193b90c2586b"
+    },
+    "tests/regression/baseline/index.html": {
+      "mode": "lf",
+      "sha256": "f458d62538d46a64b11fb15af019784acdba98cb930cd54a40f1169f60e7ef1b"
+    },
+    "tests/regression/core-invariants.test.js": {
+      "mode": "lf",
+      "sha256": "a8e65ad64c42800680cbb337c726c4f08cc505f6eeaf44e21762c6799677f327"
+    },
+    "tests/regression/core-matrix.test.js": {
+      "mode": "lf",
+      "sha256": "a460cb0e5b9d44f7bca5690b30aaae8654e38570292a7f6a5c80b49d3f57cc1e"
+    },
+    "tests/regression/fixtures/casts.json": {
+      "mode": "lf",
+      "sha256": "a3b99ae083cd4fae2e85487bf4312c28b0ace9d16f4227a62b77be916871c46f"
+    },
+    "tests/regression/fixtures/inventory.json": {
+      "mode": "lf",
+      "sha256": "98b134747ec6c4c9e48aa880996fb4cf41c0f88206b6008610d127013a20a41b"
+    },
+    "tests/regression/fixtures/static-casts.json": {
+      "mode": "lf",
+      "sha256": "d7bd280cf322eb03ba3d7acc4f5bbb0356ef353fa76049cc79f7ff6ca81500a5"
+    },
+    "tests/regression/fixtures/system-prompt.txt": {
+      "mode": "lf",
+      "sha256": "51fa7d2992f78e0b67627194fa7a39ace4abd9c8232cd733e557bd9c00345fd6"
+    },
+    "tests/regression/frozen.test.js": {
+      "mode": "lf",
+      "sha256": "4e1262532745a13045359eb61c8be9a6af55f3cd610c6ba735aef8afaeab4f5b"
+    },
+    "tests/regression/physics.test.js": {
+      "mode": "lf",
+      "sha256": "3755cb02f94ef0de8db4302d4147201203ef2320625d3a568645b0b4c76c898b"
+    }
+  }
+}

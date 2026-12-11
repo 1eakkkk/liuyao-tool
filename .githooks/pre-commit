@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+set -e
+npm run lint
+npm run test:working
+npm run release:check

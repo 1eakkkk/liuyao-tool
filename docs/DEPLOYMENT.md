@@ -34,7 +34,7 @@ npx wrangler deploy
 
 构建命令会生成 `test-results/release-manifest.json`，记录源码提交、工作区状态与资源 SHA-256。部署只使用这次检查生成的 `dist/`；不要在检查后换分支、混入实验构建或重建不同配置再直接发布。
 
-部署成功后记录 Worker 版本，检查正式域名、资源哈希、响应头和关键流程。首页应重新验证缓存；已打开的旧页面仍需刷新。最新实际发布证据统一维护在 [PRACTICAL_READING_RELEASE](PRACTICAL_READING_RELEASE.md)。
+部署成功后记录 Worker 版本，检查正式域名、资源哈希、响应头和关键流程。首页应重新验证缓存；已打开的旧页面仍需刷新。本次文档清理前的发布记录可在[历史发布记录](https://github.com/1eakkkk/liuyao-tool/blob/a04ba88b77119b0eef38deafa0ee07c72eaff308/docs/PRACTICAL_READING_RELEASE.md)查阅。
 
 PWA 的固定入口为 `/sw.js`，由 Vite 构建生成并绑定同批次静态资源。发布须一次上传完整 `dist/`。首次联网打开后等待离线资源安装完成，再验证断网重开。新版会在页面关闭后接管，也可在通知中主动刷新。
 
@@ -46,6 +46,6 @@ PWA 的固定入口为 `/sw.js`，由 Vite 构建生成并绑定同批次静态�
 
 ## 凭据与资料
 
-密钥、`.env`、真实请求响应及预算账本保存在忽略的本机路径，不上传到静态资源或 GitHub。`tests`、`docs/acceptance` 和冻结资料有复现用途，清理前见 [测试资料说明](TEST_DATA_GUIDE.md)。
+密钥、`.env`、真实请求响应及预算账本保存在忽略的本机路径，不上传到静态资源或 GitHub。`tests`、`docs/acceptance` 和冻结资料有复现用途，清理前见 [历史测试资料说明](https://github.com/1eakkkk/liuyao-tool/blob/a04ba88b77119b0eef38deafa0ee07c72eaff308/docs/TEST_DATA_GUIDE.md)。
 
 本机可能有多个 Git 工作区；先核对 `git status`、当前分支和 `origin/main`，不要把同仓库的另一版本误当重复文件夹清空。网站工程通过不等于 Android／Windows 外壳程序或模型预测准确性通过。

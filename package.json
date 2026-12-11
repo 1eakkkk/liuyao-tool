@@ -9,9 +9,11 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
+    "lint": "node scripts/lint-repo.js",
     "release:check": "node scripts/release-check.js",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
+    "test:working": "vitest run --exclude tests/phase8/query-planning-freeze.test.js --maxWorkers=1",
     "test:baseline": "node --test tests/regression/baseline.test.cjs",
     "test:browser": "node scripts/verify-browser.js",
     "test:browser:structured": "node scripts/verify-structured-browser.js",

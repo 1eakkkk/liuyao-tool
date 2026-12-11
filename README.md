@@ -6,7 +6,7 @@
 
 一个面向个人与小圈子使用的非盈利工具。纯静态前端，无需注册。默认使用 DeepSeek 官方接口，也可配置 OpenAI 兼容接口，或导出提示词交给外部 AI。
 
-[打开网站](https://liuyao.1eak.me/) · [使用方法](#快速开始) · [本地开发](#本地开发) · [反馈问题](https://github.com/1eakkkk/liuyao-tool/issues)
+[打开网站](https://liuyao.1eak.me/) · [使用方法](#快速开始) · [本地开发](#本地开发与验证) · [反馈问题](https://github.com/1eakkkk/liuyao-tool/issues)
 
 ![MIT](https://img.shields.io/badge/license-MIT-226859)
 ![Frontend](https://img.shields.io/badge/frontend-Vite%20%2B%20JavaScript-536f83)
@@ -27,12 +27,10 @@
 - [可以做什么](#可以做什么)
 - [界面预览](#界面预览)
 - [快速开始](#快速开始)
-- [结构化解读如何工作](#结构化解读如何工作)
+- [解读与静默核对如何工作](#解读与静默核对如何工作)
 - [物理摇卦与快速起卦](#物理摇卦与快速起卦)
 - [历史记录与数据存储](#历史记录与数据存储)
-- [本地开发](#本地开发)
-- [部署到 Cloudflare](#部署到-cloudflare)
-- [项目结构与文档](#项目结构与文档)
+- [本地开发与验证](#本地开发与验证)
 - [常见问题](#常见问题)
 - [参与改进](#参与改进)
 
@@ -212,123 +210,18 @@ flowchart TD
 
 项目没有自建业务后端。API 模式下，浏览器将当前接口的 Key、问题、卦盘及必要上下文发送给所选服务商。不要在共享设备保存 Key，也不要把 Key、私人问题或完整个人历史提交到 Issues。
 
-## 本地开发
+## 本地开发与验证
 
-### 环境
-
-- Node.js **24.15 或更高**；仓库 CI 使用 24.18.0。
-- npm，以及 Git。
-- 当前浏览器回归以 Windows + Microsoft Edge 为主，部分脚本也使用 Playwright WebKit。
-
-### 启动当前网站源码
+需要 Node.js 24.15 或更高版本。在仓库根目录运行：
 
 ```sh
-git clone --branch main https://github.com/1eakkkk/liuyao-tool.git
-cd liuyao-tool
 npm ci
 npm run dev
 ```
 
-打开终端输出的本地地址。源码使用 Vite 与原生 ES Modules，请通过开发服务器访问，不要直接双击源码 `index.html`。
+提交前运行 `npm run lint`、`npm run test:working` 和 `npm run release:check`。提交后在干净工作区运行 `npm test -- --maxWorkers=1`，包含冻结验收。用 `npm run build` 构建站点，再用 `npm run preview` 本地查看 `dist/`。
 
-### 构建与检查
-
-```sh
-# 单元与回归测试（与 CI 一致，冻结验收要求已跟踪修改先提交）
-npm test -- --maxWorkers=1
-
-# 构建，并检查生产资源边界及生成资产清单
-npm run release:check
-
-# 本地预览 dist
-npm run preview
-```
-
-浏览器检查需先完成构建，脚本会启动自己的预览服务：
-
-```sh
-npm run test:browser
-npm run test:browser:reading
-npx playwright install webkit
-npm run test:browser:usability
-npm run test:browser:controls
-```
-
-完整检查列表见当前源码分支的 [GitHub Actions 工作流](https://github.com/1eakkkk/liuyao-tool/blob/main/.github/workflows/verify.yml)。部分脚本固定使用 Edge，不应假设所有脚本都能在未安装 Edge 的系统上直接运行。
-
-自动化界面测试主要使用模拟 API，不等同于真实模型验收。真实 DeepSeek 测试单独管理 Key、调用预算与结果记录，不是启动或构建网站的必需步骤。
-
-README 截图使用独立浏览器上下文拍摄，拦截外部请求。需要本机安装 Edge 以及 Playwright WebKit。
-
-```sh
-npx playwright install webkit
-npm run build
-node scripts/capture-readme.js
-```
-
-## 部署到 Cloudflare
-
-当前生产使用 **Cloudflare Workers Static Assets**，提供纯静态网站，不是 Cloudflare Pages，也没有业务 API 后端入口。
-
-| 项目 | 当前配置 |
-| --- | --- |
-| Worker 名称 | `liuyao` |
-| 正式域名 | [liuyao.1eak.me](https://liuyao.1eak.me/) |
-| 配置文件 | `wrangler.jsonc` |
-| 构建输出 | `dist/` |
-| 构建命令 | `npm run release:check` |
-
-自行部署时，先将 `wrangler.jsonc` 中的名称改为自己的 Worker 名称，并在自己的 Cloudflare 账户配置域名。不要在前端构建变量中放入共享 API Key，静态资源中的密钥会暴露给访问者。
-
-```sh
-npm ci
-npm run release:check
-npx wrangler login
-
-# 检查配置与打包结果，不发布
-npx wrangler deploy --dry-run
-
-# 确认账户、Worker 名称和资源后发布
-npx wrangler deploy
-```
-
-仓库的 Verify 工作流负责测试，不能把检查成功当作已经部署。发布后应核对线上资源、手机布局、起卦、提示词和历史恢复；保留上一版本用于回滚。版本发布与回滚记录见下方文档入口。
-
-## 项目结构与文档
-
-以下路径以当前网站源码分支为准：
-
-```text
-src/
-├─ app/          页面事件与起卦状态
-├─ core/         排盘、归一化数据与物理模拟
-├─ ai/           AI 请求与解读逻辑
-│  └─ output/    结构化协议、上下文、核对与展示
-├─ storage/      本地设置、会话、历史与迁移
-├─ ui/           页面组件、历史及物理投掷窗口
-└─ styles/       主题、布局与响应式样式
-scripts/         发布检查、浏览器回归及专项评估
-tests/           单元测试、回归样例与冻结基线
-docs/            当前维护文档与保留的验收证据
-experiments/     离线实验及版本封存，不随稳定站点发布
-knowledge/       文献、现代整理和历史语料版本，不自动注入生产
-public/          随站点发布的静态资源
-index.html       网页入口
-wrangler.jsonc   Cloudflare 静态资源配置
-```
-
-| 文档 | 内容 |
-| --- | --- |
-| [项目状态](docs/PROJECT_STATUS.md) | 当前已上线功能、研究范围和后续方向 |
-| [文档导航](docs/DOCUMENTATION.md) | 当前入口、保留资料及旧报告查阅方法 |
-| [架构说明](docs/ARCHITECTURE.md) | 模块职责、数据流与发布边界 |
-| [部署维护](docs/DEPLOYMENT.md) | 本地运行、检查、Cloudflare 发布与回滚 |
-| [数据结构](docs/DATA_SCHEMA.md) | 统一卦盘数据与迁移约定 |
-| [结构化解读](docs/STRUCTURED_OUTPUT.md) | 当前 API、提示词与正文保留机制 |
-| [最近发布记录](docs/PRACTICAL_READING_RELEASE.md) | 实际版本、验证结果与限制 |
-| [验收资料](docs/acceptance/) | 保留的原始检查与实验资料 |
-
-根目录 README 是唯一项目使用说明。实验 README 和冻结材料有独立复现用途；旧过程报告从当前目录清理后，可在[固定历史版本](https://github.com/1eakkkk/liuyao-tool/tree/b1e2d137bab8e39ab46a601578c4fab3476251aa/docs)查阅。测试代码、原始付费资料和预算账本不作为重复说明删除。
+Cloudflare 发布、PWA 更新与回滚见[部署与维护](docs/DEPLOYMENT.md)。Android、Windows 构建与站点地址恢复见[客户端说明](clients/README.md)。
 
 ## 常见问题
 
@@ -370,7 +263,7 @@ wrangler.jsonc   Cloudflare 静态资源配置
 <details>
 <summary><b>安卓或 Windows 安装包还适用吗？</b></summary>
 
-现行 Android 和 Windows 安装包可从 [客户端发布页](https://github.com/1eakkkk/liuyao-tool/releases/tag/clients-v2.2.0)下载。客户端在线加载网页，更新网页后无需重新安装客户端。地址恢复、安装与构建说明见[客户端文档](clients/README.md)。
+现行 Android 和 Windows 安装包可从 [客户端发布页](https://github.com/1eakkkk/liuyao-tool/releases/tag/clients-v2.2.0)下载。客户端在线加载网页，更新网页后无需重新安装客户端。客户端默认站点配置位于 `clients/site.json`，详见[客户端说明](clients/README.md)。
 
 </details>
 

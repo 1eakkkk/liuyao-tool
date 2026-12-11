@@ -6,6 +6,9 @@ import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { PNG } from 'pngjs';
 import { PWA_ICONS, pwaBuildOutput } from './pwa-build.js';
+import { lintRepo } from './lint-repo.js';
+
+lintRepo();
 
 // Inspect actual bundled modules, not text matches in minified code.
 await build({ plugins: [{
