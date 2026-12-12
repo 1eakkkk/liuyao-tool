@@ -322,15 +322,17 @@
             <h3 id="handoffTitle">复制并打开 AI</h3>
             <p id="platePromptHint" class="reading-note plate-share-note" role="status"></p>
             <div class="chat-choices">
-              <button type="button" data-chat="https://chat.deepseek.com/">DeepSeek</button>
-              <button type="button" data-chat="https://www.doubao.com/chat/">豆包</button>
-              <button type="button" data-chat="https://www.qianwen.com/">千问</button>
-              <button type="button" data-chat="https://chatgpt.com/">ChatGPT</button>
+              <button type="button" data-chat="https://chat.deepseek.com/" data-app="dpsk://chat/new" data-package="com.deepseek.chat">DeepSeek</button>
+              <button type="button" data-chat="https://www.doubao.com/chat/" data-app="doubao://doubao-chat" data-package="com.larus.nova">豆包</button>
+              <button type="button" data-chat="https://www.qianwen.com/" data-app="tongyi://page/root" data-package="com.aliyun.tongyi">千问</button>
+              <button type="button" data-chat="https://chatgpt.com/" data-app="chatgpt://" data-package="com.openai.chatgpt">ChatGPT</button>
             </div>
             <div class="prompt-guide">
+              <a id="retryChatApp" rel="noreferrer" hidden>重试打开</a>
               <a id="openAiChat" target="_blank" rel="noopener noreferrer" hidden></a>
               <button type="button" id="manualPrompt" hidden>手动复制</button>
             </div>
+            <button type="button" class="share-prompt" id="sharePrompt" hidden>用系统分享问题和卦盘</button>
             <textarea id="plateCopyFallback" rows="4" readonly hidden aria-label="请手动复制"></textarea>
           </section>
           <div class="cast-next-actions">

@@ -1,3 +1,4 @@
+import { appLink, mobileChat } from './chat-launch.js';
 import { evaluateRules } from '../rules/engine.js';
 import { buildUnifiedExportPrompt } from '../ai/unified.js';
 import { copyTextToClipboard } from './helpers.js';
@@ -116,6 +117,7 @@ function resetCopy(cast) {
   element('plateCopyFallback').hidden = true;
   element('plateCopyFallback').value = '';
   element('openAiChat').hidden = true;
+  element('retryChatApp').hidden = true;
   element('manualPrompt').hidden = true;
   element('platePromptHint').textContent = cast?.question?.text?.trim()
     ? '选一个常用的 AI，问题和卦盘会一起复制。到对话框粘贴后再发送。'
@@ -140,10 +142,28 @@ export function initializePlateShare() {
   const hint = element('platePromptHint');
   const link = element('openAiChat');
   const choices = document.querySelectorAll('.chat-choices [data-chat]');
+  const retry = element('retryChatApp');
+  const mobile = mobileChat(navigator);
+  if (mobile) {
+    element('handoffTitle').textContent = '复制并尝试打开 App';
+    if (navigator.share) {
+      const share = element('sharePrompt');
+      share.hidden = false;
+      share.onclick = async () => {
+        if (!currentCast) return;
+        copyVersion++;
+        try {
+          await navigator.share({ text: formatPlateAiPrompt(currentCast, plateTimes.get(currentCast)) });
+        } catch (error) {
+          if (error.name !== 'AbortError') showToast('无法分享，请复制后粘贴');
+        }
+      };
+    }
+  }
 
   function showLink(destination) {
     link.href = destination.dataset.chat;
-    link.textContent = '打开 ' + destination.textContent + ' ↗';
+    link.textContent = mobile ? destination.textContent + ' 网页版' : '打开 ' + destination.textContent + ' ↗';
     link.hidden = false;
   }
 
@@ -176,11 +196,17 @@ export function initializePlateShare() {
       manual.hidden = false;
       const question = cast.question?.text?.trim();
       hint.textContent = (question ? '已复制问题和卦盘。' : '已复制卦盘。粘贴后请补上问题。') +
-        (chat && /MicroMessenger/i.test(navigator.userAgent)
-          ? '微信没跳转？切到' + chat.textContent + '，长按对话框粘贴并发送。'
+        (mobile && chat
+          ? (/MicroMessenger/i.test(navigator.userAgent) ? '微信没跳转？' : '没打开？') +
+            '请切到' + chat.textContent + '，长按对话框粘贴并发送。'
           : '在 AI 对话框粘贴并发送。');
-      if (chat) {
-        // Some webviews block new tabs. Keep the direct link and the current plate available.
+      if (chat && mobile) {
+        retry.href = appLink(mobile, chat.dataset, location.href);
+        retry.hidden = false;
+        if (!document.hidden) {
+          try { retry.click(); } catch { retry.focus(); }
+        }
+      } else if (chat) {
         try { window.open(link.href, '_blank', 'noopener,noreferrer'); }
         catch { link.focus(); }
       }

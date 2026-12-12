@@ -69,10 +69,10 @@ async function verifyPlateImageActions(page, engine) {
 
 async function verifyChatChoices(page, engine, prompt) {
   const destinations = [
-    ['DeepSeek', 'https://chat.deepseek.com/'],
-    ['豆包', 'https://www.doubao.com/chat/'],
-    ['千问', 'https://www.qianwen.com/'],
-    ['ChatGPT', 'https://chatgpt.com/'],
+    ['DeepSeek', 'https://chat.deepseek.com/', 'dpsk://chat/new'],
+    ['豆包', 'https://www.doubao.com/chat/', 'doubao://doubao-chat'],
+    ['千问', 'https://www.qianwen.com/', 'tongyi://page/root'],
+    ['ChatGPT', 'https://chatgpt.com/', 'chatgpt://'],
   ];
   const link = page.locator('#openAiChat');
   const fallback = page.locator('#plateCopyFallback');
@@ -80,32 +80,40 @@ async function verifyChatChoices(page, engine, prompt) {
   const before = await quota();
   await page.evaluate(() => {
     window.launches = [];
-    window.open = (...args) => {
-      window.launches.push({args, text:window.lastCopied});
-      if (window.throwOnOpen) throw new Error('New tabs blocked');
-      return null;
-    };
+    window.open = (...args) => { window.launches.push({args}); return null; };
+    document.getElementById('retryChatApp').addEventListener('click', event => {
+      event.preventDefault();
+      window.launches.push({app:event.currentTarget.href, text:window.lastCopied});
+    });
   });
-  for (const [index, [name, url]] of destinations.entries()) {
-    await page.evaluate(i => { window.lastCopied = null; window.throwOnOpen = i === 1; }, index);
+  const retry = page.locator('#retryChatApp');
+  assert(await retry.isHidden());
+  assert.match(await page.innerText('#handoffTitle'), /App/);
+  for (const [index, [name, url, app]] of destinations.entries()) {
+    await page.evaluate(() => { window.lastCopied = null; });
     const button = page.getByRole('button', {name, exact:true});
     const box = await button.boundingBox();
     assert(box.width >= 44 && box.height >= 44);
     await button.tap();
     const launches = await page.evaluate(() => window.launches);
     assert.equal(launches.length, index + 1);
-    assert.deepEqual(launches[index].args, [url, '_blank', 'noopener,noreferrer']);
+    assert.equal(launches[index].app, app);
+    assert(await retry.isVisible());
     assert.equal(launches[index].text, prompt, 'copy the full, current question before opening the chat');
     assert.equal(await link.getAttribute('href'), url);
     assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
     assert(await link.isVisible());
     if (engine === 'chromium') assert.match(await page.innerText('#platePromptHint'), /微信.*长按/);
   }
+  await retry.tap();
+  assert.equal(await page.evaluate(() => window.launches.at(-1).app), 'chatgpt://');
+  await page.locator('.ai-handoff').screenshot({path:'test-results/entry/' + engine + '-app-retry.png'});
   await page.locator('#manualPrompt').tap();
   assert.equal(await fallback.inputValue(), prompt);
   await page.evaluate(() => { window.denyCopy = true; });
   await page.locator('[data-chat]').nth(1).tap();
-  assert.equal(await page.evaluate(() => window.launches.length), 4);
+  assert.equal(await page.evaluate(() => window.launches.length), 5);
+  assert(await retry.isHidden());
   assert.equal(await link.getAttribute('href'), destinations[1][1]);
   assert(await fallback.evaluate(node => node.selectionStart === 0 && node.selectionEnd === node.value.length));
   await page.locator('.ai-handoff').screenshot({path:'test-results/entry/' + engine + '-manual-copy.png'});
@@ -118,16 +126,84 @@ async function verifyChatChoices(page, engine, prompt) {
   await page.evaluate(() => { navigator.clipboard.writeText = window.savedWrite; });
   await page.locator('#copyPlateTextBtn').tap();
   await page.evaluate(() => window.finishCopy());
-  assert.equal(await page.evaluate(() => window.launches.length), 4, 'stale clipboard work must not launch an AI');
+  assert.equal(await page.evaluate(() => window.launches.length), 5, 'stale clipboard work must not launch an AI');
   assert(await link.isHidden());
   assert.equal(await quota(), before);
+}
+
+async function verifyLaunchModes(browser, base, engine) {
+  const cases = engine === 'chromium'
+    ? [['android', 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile Safari/537.36'],
+       ['client', 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile LiuyaoAndroid/1']]
+    : [['wechat-ios', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) Mobile MicroMessenger/8.0.56']];
+  for (const [mode, userAgent] of [...cases, ['desktop', undefined]]) {
+    const phone = !!userAgent;
+    const page = await browser.newPage({userAgent, viewport:{width:phone ? 320 : 1280, height:830},
+      isMobile:phone, hasTouch:phone, serviceWorkers:'block', reducedMotion:'reduce'});
+    try {
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', {value:{writeText:async text => { window.copied = text; }}});
+        window.links = [];
+        Object.defineProperty(navigator, 'share', {value: async data => {
+          window.shared = data;
+          throw new DOMException('Cancelled', 'AbortError');
+        }});
+        window.open = (...args) => { window.links.push(args); return null; };
+        document.addEventListener('click', event => {
+          if (event.target.id === 'retryChatApp') {
+            event.preventDefault();
+            window.links.push([event.target.href]);
+          }
+        });
+      });
+      await page.goto(base);
+      await selectCastingMode(page, 'quick');
+      const question = '这一周怎样安排学习？';
+      await page.fill('#castQuestionInput', question);
+      await page.locator('#castBtn').click();
+      const choices = page.locator('.chat-choices button');
+      await choices.first().waitFor();
+      const original = page.url();
+      for (let i = 0; i < 4; i++) {
+        const choice = choices.nth(i);
+        const {chat, app, package: id} = await choice.evaluate(node => ({...node.dataset}));
+        await choice.click();
+        const {links, copied} = await page.evaluate(() => ({links:window.links, copied:window.copied}));
+        assert.equal(links.length, i + 1);
+        assert(copied.includes(question));
+        if (mode === 'android') {
+          const [scheme, path] = (i === 3 ? chat : app).split('://');
+          assert.deepEqual(links[i], ['intent://' + path + '#Intent;scheme=' + scheme + ';package=' + id +
+            ';S.browser_fallback_url=' + encodeURIComponent(original + '#handoffTitle') + ';end']);
+        } else if (phone) assert.deepEqual(links[i], [app]);
+        else assert.deepEqual(links[i], [chat, '_blank', 'noopener,noreferrer']);
+        assert.equal(await page.locator('#retryChatApp').isVisible(), phone);
+        assert.equal(page.url(), original);
+      }
+      const share = page.locator('#sharePrompt');
+      assert.equal(await share.isVisible(), phone);
+      assert.equal(await page.evaluate(() => window.shared), undefined);
+      if (phone) {
+        await share.tap();
+        const result = await page.evaluate(() => ({shared:window.shared, copied:window.copied, links:window.links}));
+        assert.deepEqual(result.shared, {text: result.copied});
+        assert.equal(result.links.length, 4);
+        assert.equal(page.url(), original);
+        assert(await page.locator('#retryChatApp').isVisible());
+      }
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await page.locator('.ai-handoff').screenshot({path:'test-results/entry/' + engine + '-' + mode + '.png'});
+    } finally { await page.close(); }
+  }
 }
 
 async function verifyFirstPrompt(browser, base, engine) {
   const page = await browser.newPage({
     viewport: {width: 390, height: 820}, isMobile: true, hasTouch: true,
     serviceWorkers: 'block', reducedMotion: 'reduce',
-    ...(engine === 'chromium' ? {userAgent: 'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36 MicroMessenger/8.0.56'} : {}),
+    userAgent: engine === 'chromium'
+      ? 'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36 MicroMessenger/8.0.56'
+      : 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Version/18.2 Mobile/15E148 Safari/604.1',
   });
   try {
     await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {value: {
@@ -136,6 +212,7 @@ async function verifyFirstPrompt(browser, base, engine) {
         window.lastCopied = text;
       },
     }}));
+    await page.addInitScript(() => Object.defineProperty(navigator, 'share', {value:undefined}));
     const external = [];
     await page.route('**/*', route => {
       const req = route.request();
@@ -172,6 +249,7 @@ async function verifyFirstPrompt(browser, base, engine) {
     assert.equal(await link.getAttribute('href'), 'https://chat.deepseek.com/');
     assert(await link.isVisible());
     await page.locator('.ai-handoff').screenshot({path:'test-results/entry/' + engine + '-copy-guide.png'});
+    assert(await page.locator('#sharePrompt').isHidden());
     await verifyChatChoices(page, engine, prompt);
     await page.evaluate(() => { window.denyCopy = true; });
     await copy.tap();
@@ -204,6 +282,7 @@ async function verifyFirstPrompt(browser, base, engine) {
     await reading.locator('[data-notes]').screenshot({path:'test-results/entry/' + engine + '-line-notes.png'});
     await page.evaluate(() => {
       window.open = () => null;
+      document.getElementById('retryChatApp').addEventListener('click', event => event.preventDefault());
       navigator.clipboard.writeText = undefined;
       document.execCommand = command => {
         if (command !== 'copy') return false;
@@ -552,6 +631,7 @@ try {for(const engine of browserEngines()) {
   assert.deepEqual(errors,[]);report.push({engine,width,reset:'reload-back-short-visit-and-30-minute-return',emptyRecast:'no-confirmation',navigation:'two-primary-and-learning-menu',journal:'modal-and-focus-return',errors});
   await page.close();
  }
+ await verifyLaunchModes(browser, target || server.resolvedUrls.local[0], engine);
  await verifyFirstPrompt(browser, target || server.resolvedUrls.local[0], engine);
  await verifySharedPlate(browser, target || server.resolvedUrls.local[0], engine);
  console.log(`${engine}: text, share links, PNG actions, clipboard fallback and full quota passed`);

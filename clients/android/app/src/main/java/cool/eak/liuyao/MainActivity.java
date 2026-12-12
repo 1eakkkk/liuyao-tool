@@ -111,6 +111,7 @@ public final class MainActivity extends Activity {
         WebSettings s=web.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false);
         s.setAllowFileAccessFromFileURLs(false); s.setAllowUniversalAccessFromFileURLs(false); s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        s.setUserAgentString(s.getUserAgentString()+" LiuyaoAndroid/1");
         s.setSupportMultipleWindows(true); s.setJavaScriptCanOpenWindowsAutomatically(false);
         if(Build.VERSION.SDK_INT>=26) s.setSafeBrowsingEnabled(true);
         if(Build.VERSION.SDK_INT>=21) CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
@@ -120,7 +121,11 @@ public final class MainActivity extends Activity {
                 if(!req.isForMainFrame()) return false;
                 String url=req.getUrl().toString();
                 if(activeUrl!=null&&SiteConfig.sameOrigin(activeUrl,url)) return false;
-                if(req.hasGesture()) external(url); return true;
+                if(req.hasGesture()) {
+                    if(!req.isRedirect() && SiteConfig.sameOrigin(activeUrl,view.getUrl()) && openChatApp(url)) return true;
+                    external(url);
+                }
+                return true;
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view,String url) {
                 if(activeUrl!=null&&SiteConfig.sameOrigin(activeUrl,url)) return false;
@@ -212,6 +217,24 @@ public final class MainActivity extends Activity {
             } else external(url);
         });
     }
+    // Only a direct tap on the active site can request one of these launchers.
+    private boolean openChatApp(String url) {
+        String app;
+        switch(url) {
+            case "dpsk://chat/new": app="com.deepseek.chat"; break;
+            case "doubao://doubao-chat": app="com.larus.nova"; break;
+            case "tongyi://page/root": app="com.aliyun.tongyi"; break;
+            case "chatgpt://": app="com.openai.chatgpt"; break;
+            default: return false;
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app));
+        } catch(android.content.ActivityNotFoundException | SecurityException e) {
+            Toast.makeText(this,"未能打开应用，请手动切换或选择网页版。",Toast.LENGTH_LONG).show();
+        }
+        return true;
+    }
+
     private void external(String value) {
         try { Uri uri=Uri.parse(value); if("https".equalsIgnoreCase(uri.getScheme()) && uri.getHost()!=null && uri.getUserInfo()==null) startActivity(new Intent(Intent.ACTION_VIEW,uri)); }
         catch(Exception e){Toast.makeText(this,"无法打开外部链接",Toast.LENGTH_SHORT).show();}
