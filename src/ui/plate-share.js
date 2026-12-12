@@ -109,24 +109,23 @@ export function formatPlateAiPrompt(cast, time) {
 let currentCast = null;
 let closePlateImage;
 
-function showPromptGuide(cast, copied = false) {
-  const hasQuestion = !!cast?.question?.text?.trim();
-  const guide = hasQuestion
-    ? '复制内容含你的问题和卦盘。到常用的 AI 对话框粘贴并发送。'
-    : '这卦没有填写问题。复制到 AI 后，请补上问题再发送。';
-  element('platePromptHint').textContent = copied
-    ? (hasQuestion ? '已复制问题和卦盘。打开 AI，长按对话框粘贴并发送。' : '已复制卦盘。请在 AI 对话框粘贴，补上问题再发送。')
-    : guide;
-  element('openAiChat').hidden = !copied;
+let copyVersion = 0;
+
+function resetCopy(cast) {
+  copyVersion++;
+  element('plateCopyFallback').hidden = true;
+  element('plateCopyFallback').value = '';
+  element('openAiChat').hidden = true;
+  element('manualPrompt').hidden = true;
+  element('platePromptHint').textContent = cast?.question?.text?.trim()
+    ? '选一个常用的 AI，问题和卦盘会一起复制。到对话框粘贴后再发送。'
+    : '选一个 AI 复制卦盘。粘贴后请补上问题再发送。';
 }
 
 export function updatePlateShare(cast) {
   if (currentCast !== cast) {
     closePlateImage?.();
-    showPromptGuide(cast);
-    const fallback = element('plateCopyFallback');
-    fallback.hidden = true;
-    fallback.value = '';
+    resetCopy(cast);
   }
   currentCast = cast;
   const available = !!cast && !!encodePlateShare(cast, plateTimes.get(cast));
@@ -136,35 +135,76 @@ export function updatePlateShare(cast) {
 }
 
 export function initializePlateShare() {
-  async function copy(text, message, isPrompt = false) {
+  const fallback = element('plateCopyFallback');
+  const manual = element('manualPrompt');
+  const hint = element('platePromptHint');
+  const link = element('openAiChat');
+  const choices = document.querySelectorAll('.chat-choices [data-chat]');
+
+  function showLink(destination) {
+    link.href = destination.dataset.chat;
+    link.textContent = '打开 ' + destination.textContent + ' ↗';
+    link.hidden = false;
+  }
+
+  function selectText(text) {
+    fallback.value = text;
+    fallback.hidden = false;
+    fallback.focus();
+    fallback.select();
+    fallback.setSelectionRange(0, text.length);
+    hint.textContent = '长按文本框，选择“全选”再点“复制”。';
+  }
+
+  async function copy(text, { message, chat } = {}) {
     const cast = currentCast;
-    const fallback = element('plateCopyFallback');
-    fallback.hidden = true;
-    showPromptGuide(cast);
+    resetCopy(cast);
+    const version = copyVersion;
+    const stale = () => version !== copyVersion || element('castNext').hidden || !cast;
     try {
       await copyTextToClipboard(text);
-      if (cast !== currentCast || element('castNext').hidden) return;
-      if (isPrompt) showPromptGuide(cast, true);
-      showToast(message, 'success');
     } catch {
-      if (cast !== currentCast || element('castNext').hidden) return;
-      fallback.value = text;
-      fallback.hidden = false;
-      fallback.focus();
-      fallback.select();
-      showToast('无法自动复制，请在文本框中手动复制');
+      if (stale()) return;
+      if (chat) showLink(chat);
+      selectText(text);
+      showToast('无法自动复制，请手动复制');
+      return;
     }
+    if (stale()) return;
+    if (!message) {
+      showLink(chat || choices[0]);
+      manual.hidden = false;
+      const question = cast.question?.text?.trim();
+      hint.textContent = (question ? '已复制问题和卦盘。' : '已复制卦盘。粘贴后请补上问题。') +
+        (chat && /MicroMessenger/i.test(navigator.userAgent)
+          ? '微信没跳转？切到' + chat.textContent + '，长按对话框粘贴并发送。'
+          : '在 AI 对话框粘贴并发送。');
+      if (chat) {
+        // Some webviews block new tabs. Keep the direct link and the current plate available.
+        try { window.open(link.href, '_blank', 'noopener,noreferrer'); }
+        catch { link.focus(); }
+      }
+    }
+    showToast(message || '已复制，请到 AI 对话框粘贴', 'success');
   }
+
+  function copyPrompt(chat) {
+    if (currentCast) copy(formatPlateAiPrompt(currentCast, plateTimes.get(currentCast)), { chat });
+  }
+  for (const button of choices) button.addEventListener('click', () => copyPrompt(button));
+  manual.addEventListener('click', () => {
+    if (currentCast) selectText(formatPlateAiPrompt(currentCast, plateTimes.get(currentCast)));
+  });
   element('copyPlateTextBtn').addEventListener('click', () => {
-    if (currentCast) copy(formatPlateText(currentCast, plateTimes.get(currentCast)), '已复制文本排盘');
+    if (currentCast) copy(formatPlateText(currentCast, plateTimes.get(currentCast)), { message: '已复制文本排盘' });
   });
   element('copyPlatePromptBtn').addEventListener('click', () => {
-    if (currentCast) copy(formatPlateAiPrompt(currentCast, plateTimes.get(currentCast)), '已复制，请到 AI 对话框粘贴', true);
+    copyPrompt();
   });
   element('copyPlateShareBtn').addEventListener('click', () => {
     if (!currentCast) return;
     const link = encodePlateShare(currentCast, plateTimes.get(currentCast));
-    if (link) copy(link, '已复制分享链接');
+    if (link) copy(link, { message: '已复制分享链接' });
   });
   closePlateImage = initializePlateImage();
 }

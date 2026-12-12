@@ -61,6 +61,10 @@ const definitions = {
     '同類者比之、扶之。', '参照同类相扶'],
 };
 
+export function plateRuleName(code) {
+  return definitions[code][0];
+}
+
 function describe(fact) {
   const { code, name, palace, position, original, changed } = fact;
   const line = `第 ${position} 爻`;

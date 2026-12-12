@@ -67,6 +67,62 @@ async function verifyPlateImageActions(page, engine) {
   assert.equal(await preview.getAttribute('src'), null);
 }
 
+async function verifyChatChoices(page, engine, prompt) {
+  const destinations = [
+    ['DeepSeek', 'https://chat.deepseek.com/'],
+    ['豆包', 'https://www.doubao.com/chat/'],
+    ['千问', 'https://www.qianwen.com/'],
+    ['ChatGPT', 'https://chatgpt.com/'],
+  ];
+  const link = page.locator('#openAiChat');
+  const fallback = page.locator('#plateCopyFallback');
+  const quota = () => page.evaluate(() => localStorage.getItem('liuyao_cast_log'));
+  const before = await quota();
+  await page.evaluate(() => {
+    window.launches = [];
+    window.open = (...args) => {
+      window.launches.push({args, text:window.lastCopied});
+      if (window.throwOnOpen) throw new Error('New tabs blocked');
+      return null;
+    };
+  });
+  for (const [index, [name, url]] of destinations.entries()) {
+    await page.evaluate(i => { window.lastCopied = null; window.throwOnOpen = i === 1; }, index);
+    const button = page.getByRole('button', {name, exact:true});
+    const box = await button.boundingBox();
+    assert(box.width >= 44 && box.height >= 44);
+    await button.tap();
+    const launches = await page.evaluate(() => window.launches);
+    assert.equal(launches.length, index + 1);
+    assert.deepEqual(launches[index].args, [url, '_blank', 'noopener,noreferrer']);
+    assert.equal(launches[index].text, prompt, 'copy the full, current question before opening the chat');
+    assert.equal(await link.getAttribute('href'), url);
+    assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
+    assert(await link.isVisible());
+    if (engine === 'chromium') assert.match(await page.innerText('#platePromptHint'), /微信.*长按/);
+  }
+  await page.locator('#manualPrompt').tap();
+  assert.equal(await fallback.inputValue(), prompt);
+  await page.evaluate(() => { window.denyCopy = true; });
+  await page.locator('[data-chat]').nth(1).tap();
+  assert.equal(await page.evaluate(() => window.launches.length), 4);
+  assert.equal(await link.getAttribute('href'), destinations[1][1]);
+  assert(await fallback.evaluate(node => node.selectionStart === 0 && node.selectionEnd === node.value.length));
+  await page.locator('.ai-handoff').screenshot({path:'test-results/entry/' + engine + '-manual-copy.png'});
+  await page.evaluate(() => {
+    window.denyCopy = false;
+    window.savedWrite = navigator.clipboard.writeText;
+    navigator.clipboard.writeText = () => new Promise(resolve => { window.finishCopy = resolve; });
+  });
+  await page.locator('[data-chat]').first().tap();
+  await page.evaluate(() => { navigator.clipboard.writeText = window.savedWrite; });
+  await page.locator('#copyPlateTextBtn').tap();
+  await page.evaluate(() => window.finishCopy());
+  assert.equal(await page.evaluate(() => window.launches.length), 4, 'stale clipboard work must not launch an AI');
+  assert(await link.isHidden());
+  assert.equal(await quota(), before);
+}
+
 async function verifyFirstPrompt(browser, base, engine) {
   const page = await browser.newPage({
     viewport: {width: 390, height: 820}, isMobile: true, hasTouch: true,
@@ -80,6 +136,13 @@ async function verifyFirstPrompt(browser, base, engine) {
         window.lastCopied = text;
       },
     }}));
+    const external = [];
+    await page.route('**/*', route => {
+      const req = route.request();
+      if (new URL(req.url()).origin === new URL(base).origin && req.method() === 'GET') return route.continue();
+      external.push(new URL(req.url()).origin);
+      return route.abort();
+    });
     await page.goto(base);
     const input = page.locator('#castQuestionInput');
     const example = page.locator('[data-example]').first();
@@ -108,7 +171,8 @@ async function verifyFirstPrompt(browser, base, engine) {
     assert.match(await page.textContent('#platePromptHint'), /已复制问题和卦盘/);
     assert.equal(await link.getAttribute('href'), 'https://chat.deepseek.com/');
     assert(await link.isVisible());
-    await page.locator('#castNext').screenshot({path:'test-results/entry/' + engine + '-copy-guide.png'});
+    await page.locator('.ai-handoff').screenshot({path:'test-results/entry/' + engine + '-copy-guide.png'});
+    await verifyChatChoices(page, engine, prompt);
     await page.evaluate(() => { window.denyCopy = true; });
     await copy.tap();
     const fallback = page.locator('#plateCopyFallback');
@@ -129,6 +193,28 @@ async function verifyFirstPrompt(browser, base, engine) {
     await page.goto(new URL('?c=966866&t=' + (1760000000000).toString(36) + '.480', base).href);
     await copy.waitFor();
     assert.match(await page.textContent('#platePromptHint'), /补上问题/);
+    await page.setViewportSize({width:320,height:780});
+    const reading = page.locator('#localReading');
+    assert.match(await reading.locator('[data-overview]').innerText(), /地雷复.*5 条动爻.*巽为风/);
+    await reading.locator('summary').first().tap();
+    assert.match(await reading.locator('[data-notes]').innerText(), /初爻.*回头克.*回头合/);
+    await reading.locator('summary').last().tap();
+    assert(await reading.locator('.plain-terms').isVisible());
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await reading.locator('[data-notes]').screenshot({path:'test-results/entry/' + engine + '-line-notes.png'});
+    await page.evaluate(() => {
+      window.open = () => null;
+      navigator.clipboard.writeText = undefined;
+      document.execCommand = command => {
+        if (command !== 'copy') return false;
+        window.lastCopied = document.activeElement.value;
+        return true;
+      };
+    });
+    await page.locator('[data-chat]').first().tap();
+    const shared = await page.evaluate(() => window.lastCopied);
+    assert(shared.includes('请在这里填写想问的问题') && !shared.includes(first) && !shared.includes(second));
+    assert.deepEqual(external, []);
     for (const [code, name] of [['return-combine', '回头合'], ['return-clash', '回头冲']]) {
       const tag = page.locator('#plateWrap [data-plate-rule=' + code + ']').first();
       await tag.tap();

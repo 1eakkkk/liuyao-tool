@@ -235,7 +235,7 @@
           <div class="coin-setting coin-orbit-box stagger-in" style="--d:0" aria-hidden="true"><img class="casting-coins" src="./src/assets/casting-coins.webp" alt="" width="362" height="240" fetchpriority="high"></div>
           <p class="hero-eyebrow stagger-in" style="--d:1">火珠林纳甲法</p>
           <h2 class="casting-title hero-heading stagger-in" style="--d:2"><label for="castQuestionInput">这一卦，想问什么？</label></h2>
-          <p class="casting-description hero-desc balance-text stagger-in" style="--d:3">一次问一件事，写清时间和想做的选择。摇卦后，可把问题和卦盘一起复制给 AI。</p>
+          <p class="casting-description hero-desc balance-text stagger-in" style="--d:3">一次问一件事，写清时间和想做的选择。摇卦后先看白话解读，也可以再问 AI。</p>
         </header>
         <div class="question-composer composer-card stagger-in" style="--d:4">
           <div class="composer-inner-well">
@@ -292,6 +292,51 @@
       <div class="cast-result plate-card">
         <div class="cast-summary" id="castSummary" tabindex="-1" hidden>
           <div id="castDiagram"></div>
+          <section class="local-reading" id="localReading" aria-labelledby="localTitle">
+            <header><h3 id="localTitle">卦象初解</h3><span>本机生成 · 无需 AI</span></header>
+            <p data-overview></p>
+            <details data-lines>
+              <summary>看世应与逐爻变化</summary>
+              <p data-pair></p>
+              <ul data-notes></ul>
+              <p class="reading-note">从最下面的初爻读到最上面的上爻。点下方排盘里的规则标签，可以查看依据。</p>
+            </details>
+            <details>
+              <summary>常用术语白话解释</summary>
+              <dl class="plain-terms">
+                <dt>爻（yáo）</dt><dd>卦图中的一条线。连着的是阳爻，中间断开的是阴爻。由下往上数，一共六条。</dd>
+                <dt>本卦、动爻、变卦</dt><dd>摇出的原图叫本卦。画圈或打叉的线叫动爻，把这些线的阴阳翻转，就得到变卦。它提供另一种观察角度，不代表事情一定会这样发展。</dd>
+                <dt>世爻、应爻</dt><dd>“世”一般指自己，“应”可以指对方或所问的环境。先在图里找到这两个字，再看它们的关系。</dd>
+                <dt>五行、生克</dt><dd>木、火、土、金、水是五种分类。“生”指一方给另一方支持，“克”指约束，“比和”指两边同类。单凭生克不能判断好坏。</dd>
+                <dt>纳甲、六亲、用神</dt><dd>给每条线配上干支，叫纳甲。父母、兄弟、子孙、妻财、官鬼是爻的角色名，也能指事情或物品。按问题选出的重点叫用神。</dd>
+                <dt>六神、飞神、伏神</dt><dd>青龙、朱雀等六神是辅助理解的标记。某个角色在本卦中没出现时，从本宫首卦借来参考的叫伏神，同一位置上原有的爻叫飞神。</dd>
+                <dt>四柱、旬空</dt><dd>四柱用干支记录年、月、日、时。每十天有两个地支轮不到，叫旬空，也叫空亡。标了“空”仍要结合其他条件看。</dd>
+                <dt>月破、日冲</dt><dd>一条爻的地支与当月地支相冲叫月破，与当天地支相冲叫日冲。可以把冲理解为有股相反的力。</dd>
+                <dt>回头生、克、合、冲</dt><dd>看同一位置变化后的爻怎样影响原爻。五行上看支持或约束，地支上看牵合或冲开。比如子水变丑土，既有回头合，也有回头克。</dd>
+                <dt>进神、退神</dt><dd>同一条线变化前后的地支按特定次序前进或后退，传统上用来观察力量是趋强还是趋弱。</dd>
+                <dt>飞生伏、伏生飞、飞克伏、伏克飞</dt><dd>先读前一个字，便知道谁在起作用。比如飞生伏指明面上的爻支持伏神，伏克飞指伏神约束明面上的爻。飞伏比和指两者五行相同。</dd>
+              </dl>
+            </details>
+          </section>
+          <section class="ai-handoff" aria-labelledby="handoffTitle">
+            <h3 id="handoffTitle">复制并打开 AI</h3>
+            <p id="platePromptHint" class="reading-note plate-share-note" role="status"></p>
+            <div class="chat-choices">
+              <button type="button" data-chat="https://chat.deepseek.com/">DeepSeek</button>
+              <button type="button" data-chat="https://www.doubao.com/chat/">豆包</button>
+              <button type="button" data-chat="https://www.qianwen.com/">千问</button>
+              <button type="button" data-chat="https://chatgpt.com/">ChatGPT</button>
+            </div>
+            <div class="prompt-guide">
+              <a id="openAiChat" target="_blank" rel="noopener noreferrer" hidden></a>
+              <button type="button" id="manualPrompt" hidden>手动复制</button>
+            </div>
+            <textarea id="plateCopyFallback" rows="4" readonly hidden aria-label="请手动复制"></textarea>
+          </section>
+          <div class="cast-next-actions">
+            <button class="cast-btn" id="copyPlatePromptBtn" type="button" aria-describedby="platePromptHint">仅复制提示词</button>
+            <button class="ai-btn ghost" id="gotoAiTabBtn" type="button">站内解读<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+          </div>
           <dl id="castCalendarSummary" class="cast-calendar-summary" aria-label="四柱与旬空">
             <div><dt>年柱</dt><dd data-calendar-field="year_ganzhi"></dd></div>
             <div><dt>月柱</dt><dd data-calendar-field="month_ganzhi"></dd></div>
@@ -307,14 +352,6 @@
             </div>
           </details>
           <div class="cast-next" id="castNext" hidden>
-            <div class="cast-next-actions">
-              <button class="cast-btn" id="copyPlatePromptBtn" type="button" aria-describedby="platePromptHint">复制给 AI</button>
-              <button class="ai-btn ghost" id="gotoAiTabBtn" type="button">站内解读<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
-            </div>
-            <div class="prompt-guide">
-              <p id="platePromptHint" class="reading-note plate-share-note" role="status"></p>
-              <a id="openAiChat" href="https://chat.deepseek.com/" target="_blank" rel="noopener noreferrer" hidden>打开 DeepSeek ↗</a>
-            </div>
             <div class="plate-copy-actions">
               <button class="ai-btn ghost" id="copyPlateTextBtn" type="button">复制文本排盘</button>
               <button class="ai-btn ghost" id="newCastBtn" type="button">另起一卦</button>
@@ -323,7 +360,6 @@
             </div>
             <p id="plateSharedNotice" class="reading-note plate-share-note" hidden>已加载分享卦盘（仅展示盘面与起卦时间）</p>
             <p id="plateShareLimit" class="reading-note plate-share-note" hidden>复制分享链接需要完整的起卦时间。</p>
-            <textarea id="plateCopyFallback" rows="3" readonly hidden aria-label="请手动复制"></textarea>
           </div>
         </div>
         <div class="plate" id="plateWrap" tabindex="-1">

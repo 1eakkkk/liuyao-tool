@@ -121,6 +121,9 @@ async function offlineFlow(browser, engine, fixture) {
     assert((await page.goto(address)).fromServiceWorker());
     const offlinePlate = await page.goto(address + share);
     assert(offlinePlate.fromServiceWorker());
+    await expectText(page, 'localReading', '负担过重');
+    await page.locator('.local-reading details:last-child summary').click();
+    assert(await page.locator('.plain-terms').isVisible());
     await expectText(page, 'castDiagram', '泽风大过');
     assert.equal(new URL(page.url()).search, share);
     assert.equal(await page.evaluate(key => localStorage.getItem(key), castLog), null);

@@ -11,6 +11,7 @@ import { state } from '../app/state.js';
 import { buildCanonicalCast, toLegacyCast, toPlateLineData, normalizeLegacyCast } from '../core/normalize.js';
 import { buildDateDisplayText } from '../core/ganzhi.js';
 import { rememberPlateTime } from './plate-share.js';
+import { renderLocalReading } from './local-reading.js';
 import { mountPlateRules } from './plate-rule-view.js';
 
 function renderPlateRules(cast) {
@@ -22,6 +23,7 @@ function renderPlateRules(cast) {
 }
 
 function renderPlateDetails(canonical, cast) {
+  renderLocalReading(canonical);
   const details = document.querySelector('#castSummary .plate-calendar');
   details.open = false;
   for (const field of details.querySelectorAll('[data-plate-detail]')) {
