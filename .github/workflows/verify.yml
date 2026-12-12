@@ -21,9 +21,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+        env:
+          CLIENT_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       - run: npm --prefix clients/desktop test
       - run: npm test -- --maxWorkers=1
       - run: npm run release:check
+      - run: npm run release:verify
       - run: npm run test:browser
       - run: npm run test:browser:output
       - run: npm run test:browser:facts
@@ -33,7 +36,7 @@ jobs:
       - name: Verify journal backup in Chromium and WebKit
         run: npm run test:browser:journal-backup
       - name: Verify visual states in Chromium and WebKit
-        run: npm run test:browser:visual
+        run: npm run test:browser:visual -- --full
       - name: Verify installed offline and update flows in Chromium and WebKit
         run: npm run test:browser:pwa
       - name: Verify structured reading in WebKit

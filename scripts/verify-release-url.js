@@ -2,10 +2,11 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {browserEngines,launchBrowser,openAppHelp} from './browser-test-launch.js';
+import { checkReleaseArtifacts } from './check-release-artifacts.js';
 
 const base = new URL(process.argv[2]);
 assert(base.protocol === 'https:', 'Release verification requires HTTPS');
-const manifest = JSON.parse(fs.readFileSync('test-results/release-manifest.json', 'utf8'));
+const manifest = checkReleaseArtifacts();
 const buildMarker = fs.readFileSync('dist/index.html', 'utf8').match(/<meta name="liuyao-build" content="[a-f0-9]{64}">/)?.[0];
 assert(buildMarker, 'Build the version to verify through release:check first');
 for (const asset of manifest.artifacts) {

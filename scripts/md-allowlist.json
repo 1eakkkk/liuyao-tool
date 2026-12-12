@@ -1,19 +1,10 @@
 {
-  "version": 1,
-  "note": "Approved Markdown includes contributor guidance, user and operations docs, and retained Phase 8 reproducibility materials. Keep transient process notes outside the repository.",
+  "version": 2,
+  "rootBytes": 91,
   "allowed": [
     "AGENTS.md",
     "README.md",
     "clients/README.md",
-    "docs/DEPLOYMENT.md",
-    "docs/PHASE_8A_REPORT.md",
-    "docs/PHASE_8B_2A_DESIGN.md",
-    "docs/PHASE_8B_2C_CANDIDATE_REVISION.md",
-    "docs/PHASE_8B_DESIGN.md",
-    "docs/REPRODUCIBILITY.md",
-    "experiments/phase8/query-planning-task-gate/README.md",
-    "experiments/phase8/query-planning-task-gate/freeze/phase8b2-task-gate-benchmark-1/README.md",
-    "experiments/phase8/query-planning/README.md",
-    "experiments/phase8/query-planning/freeze/phase8b-query-planning-baseline-1/README.md"
+    "docs/DEPLOYMENT.md"
   ]
 }

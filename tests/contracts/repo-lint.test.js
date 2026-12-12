@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { test, expect } from 'vitest';
+import { test, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,6 +14,7 @@ import {
   checkMarkdownHygiene,
   checkStyleInvariants,
   checkClientContracts,
+  checkAndroidVersion,
   checkNoOrphanVerifyScripts,
 } from '../../scripts/lint-repo.js';
 import { verifyTaskGateFreeze, FREEZE_ROOT as TASK_GATE_FREEZE_ROOT } from '../../scripts/phase8/freeze-task-gate-benchmark.js';
@@ -40,6 +41,47 @@ test('desktop client HTTPS and origin safety suite passes', () => {
     encoding: 'utf8',
   });
   expect(out).toContain('fail 0');
+});
+
+test('the root budget counts UTF-8 bytes, normalizes checkout line endings and covers rule discovery', () => {
+  withTempDir(dir => {
+    fs.mkdirSync(path.join(dir, 'scripts'));
+    fs.writeFileSync(path.join(dir, 'scripts/md-allowlist.json'), JSON.stringify({ allowed: ['AGENTS.md'], rootBytes: 4 }));
+    const root = path.join(dir, 'AGENTS.md');
+    fs.writeFileSync(root, '卦\r\n');
+    checkMarkdownHygiene(dir);
+    fs.appendFileSync(root, 'x');
+    expect(() => checkMarkdownHygiene(dir)).toThrow(/budget/);
+    fs.rmSync(root);
+    for (const name of ['.cursorrules', '.cursor/rules/client.mdc', '.cursor/rules/plain',
+      '.agents/skills/demo/SKILL.md', '.codex/rules/default.rules', 'src/AGENTS.md', 'docs/design.mdx']) {
+      const file = path.join(dir, name);
+      fs.mkdirSync(path.dirname(file), {recursive: true});
+      fs.writeFileSync(file, '');
+      expect(() => checkMarkdownHygiene(dir)).toThrow(/Unapproved/);
+      fs.rmSync(file);
+    }
+  });
+});
+
+test('a local environment flag cannot bypass a missing frozen file', () => {
+  vi.stubEnv('ALLOW_PROTECTED_EDIT', '1');
+  try {
+    withTempDir(dir => {
+      fs.mkdirSync(path.join(dir, 'scripts'));
+      fs.writeFileSync(path.join(dir, 'scripts/protected-manifest.json'), '{"files":{"baseline":{}}}');
+      expect(() => checkProtectedFiles(dir)).toThrow(/Protected file missing/);
+    });
+  } finally { vi.unstubAllEnvs(); }
+});
+
+test('Android version changes require a larger build number', () => {
+  const release = (version, code) => `versionName '${version}'\nversionCode ${code}\n`;
+  const old = release('2.2.0', 3);
+  expect(checkAndroidVersion(old, old)).toBe('2.2.0');
+  expect(checkAndroidVersion(release('2.3.0', 4), old)).toBe('2.3.0');
+  expect(() => checkAndroidVersion(release('2.3.0', 3), old)).toThrow(/increase/);
+  expect(() => checkAndroidVersion(release('2.2.0', 2), old)).toThrow(/decrease/);
 });
 
 test('Phase 8B.2 task-gate freeze seal and artifacts remain intact', () => {

@@ -101,12 +101,16 @@ async function verify(engine) {
         summary.querySelectorAll('.journal-chevron').length === 1;
     }), 'registration count stays by the label, with a single right-side arrow');
     const usage = sender.page.locator('.history-stats > summary');
-    const arrow = usage.locator('.journal-chevron');
-    const closed = await arrow.evaluate(icon => getComputedStyle(icon).transform);
     assert.equal(await usage.evaluate(node => node.parentElement.open), false);
-    await usage.click();
-    assert.notEqual(await arrow.evaluate(icon => getComputedStyle(icon).transform), closed);
-    await usage.click();
+    for (const expanded of [true, false]) {
+      await usage.click();
+      await sender.page.waitForFunction(expected => {
+        const details = document.querySelector('.history-stats');
+        const arrow = details.querySelector('summary .journal-chevron');
+        const matrix = new DOMMatrixReadOnly(getComputedStyle(arrow).transform);
+        return details.open === expected && (expected ? matrix.a < 0 : matrix.a > 0);
+      }, expanded, {timeout: 3000});
+    }
     await sender.page.screenshot({path: `${output}/${engine}-backup-expanded.png`});
     const exporting = sender.page.waitForEvent('download');
     await sender.page.locator('#exportJournalBackupBtn').click();

@@ -20,6 +20,15 @@ const PROVIDER_KEY = 'liuyao_ai_provider_v1';
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
 
+async function backupForImport() {
+  const fixture = await journalFixture();
+  seed(fixture.stores);
+  const raw = await exportJournalBackup();
+  expect(raw).toBeTypeOf('string');
+  localStorage.clear();
+  return {fixture, backup: JSON.parse(raw)};
+}
+
 test('empty export produces no file data, even with access settings and cast log', async () => {
   seed({[API_KEY]: 'synthetic-key', [LS_KEY_CAST_LOG]: '[123]'});
   expect(await exportJournalBackup()).toBeNull();
@@ -103,6 +112,35 @@ test('registration observations merge while conflicting answers and existing fee
   expect(conflict.writes.size).toBe(0);
 });
 
+test.each([0, HISTORY_MAX])('the backup itself can contradict signed attachments even with %i newer rows', async newer => {
+  const {backup} = await backupForImport();
+  const [record] = backup.data.history;
+  record.turns[1].text = '另一份首次回答';
+  for (let id = 0; id < newer; id++) backup.data.history.push({id, ts: record.ts + id + 1, question: '新记录'});
+  const plan = await planFor(JSON.stringify(backup));
+  expect(localStorage.length).toBe(0);
+  expect(plan.summary).toMatchObject({
+    conflicts: 2, registrations: 0, feedback: 0, history: newer || 1, incomingDropped: newer ? 1 : 0,
+  });
+  expect(commitJournalImport(plan)).toBe(true);
+  expect(loadHistory()).toHaveLength(newer || 1);
+  expect(localStorage.getItem(REGISTRATION_KEY)).toBeNull();
+  expect(localStorage.getItem(FEEDBACK_KEY)).toBeNull();
+});
+
+test('attachments follow the local first answer even when a duplicate incoming row disagrees', async () => {
+  const {fixture, backup} = await backupForImport();
+  backup.data.history[0].turns[1].text = '不采用的备份回答';
+  seed({[LS_KEY_HISTORY]: fixture.stores[LS_KEY_HISTORY]});
+  const plan = await planFor(JSON.stringify(backup));
+  expect(plan.summary).toMatchObject({conflicts: 0, registrations: 1, feedback: 1, historyDuplicates: 1});
+  expect(commitJournalImport(plan)).toBe(true);
+  expect(localStorage.getItem(LS_KEY_HISTORY)).toBe(fixture.stores[LS_KEY_HISTORY]);
+  const repeated = await planFor(JSON.stringify(backup));
+  expect(repeated.summary).toMatchObject({conflicts: 0, registrationDuplicates: 1, feedbackDuplicates: 1});
+  expect(repeated.writes.size).toBe(0);
+});
+
 test('orphaned registration and feedback can be recovered without an attached history record', async () => {
   const fixture = await journalFixture();
   seed(fixture.stores);
@@ -136,10 +174,8 @@ test('only recognized, valid backups can be previewed and the original legacy ro
 });
 
 test('refuses stale previews and rolls back previous writes if a later write fails', async () => {
-  const fixture = await journalFixture();
-  seed(fixture.stores);
-  const raw = await exportJournalBackup();
-  localStorage.clear();
+  const {backup} = await backupForImport();
+  const raw = JSON.stringify(backup);
   const stale = await planFor(raw);
   const local = JSON.stringify([{id: 'local', ts: 20, question: '预览后新增', text: '留在本机'}]);
   seed({[LS_KEY_HISTORY]: local});

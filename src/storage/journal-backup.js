@@ -229,13 +229,15 @@ export async function previewJournalImport(incoming) {
     throw Error('本机判断登记无法核对，已保留原数据。');
   }
   const history = mergeHistory(local.history, incoming.history);
-  const localHistory = new Map(local.history.map(record => [String(record.id), record]));
-  const localHashes = new Map();
+  // Check even rows trimmed by the history limit. Only genuinely orphaned snapshots lack a reference.
+  const references = new Map(incoming.history.map(record => [String(record.id), record]));
+  for (const record of local.history) references.set(String(record.id), record);
+  const hashes = new Map();
   async function matchesHistory(entry) {
-    const record = localHistory.get(entry.historyId);
+    const record = references.get(entry.historyId);
     if (!record) return true;
-    if (!localHashes.has(entry.historyId)) localHashes.set(entry.historyId, await hashOutput(feedbackSnapshot(record)));
-    return localHashes.get(entry.historyId) === entry.snapshotHash;
+    if (!hashes.has(entry.historyId)) hashes.set(entry.historyId, await hashOutput(feedbackSnapshot(record)));
+    return hashes.get(entry.historyId) === entry.snapshotHash;
   }
   const eligible = [];
   for (const entry of incoming.registrations) if (await matchesHistory(entry)) eligible.push(entry);

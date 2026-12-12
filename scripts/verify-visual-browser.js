@@ -527,10 +527,12 @@ async function drive(browser, engine, width, theme) {
 
 await fs.mkdir(output, {recursive: true});
 const report = [];
+const full = process.argv.includes('--full');
+const widths = !full && process.env.VISUAL_WIDTH ? [Number(process.env.VISUAL_WIDTH)] : [1440, 390, 320];
+const themes = !full && process.env.VISUAL_THEME ? [process.env.VISUAL_THEME] : ['light', 'dark'];
+const engines = full ? ['chromium', 'webkit'] : browserEngines();
 try {
-  const widths = process.env.VISUAL_WIDTH ? [Number(process.env.VISUAL_WIDTH)] : [1440, 390, 320];
-  const themes = process.env.VISUAL_THEME ? [process.env.VISUAL_THEME] : ['light', 'dark'];
-  for (const engine of browserEngines()) {
+  for (const engine of engines) {
     const browser = await launchBrowser(engine, target);
     try {
       for (const theme of themes) {
@@ -545,3 +547,13 @@ const failures = report.filter(state => state.issues.length);
 await fs.writeFile(`${output}/report.json`, JSON.stringify({states: report.length, accents, failures, report}, null, 2));
 console.log(`${report.length} captured states, ${failures.length} states flagged. ${output}/report.json`);
 if (failures.length) process.exitCode = 1;
+if (full && !failures.length) {
+  const required = ['01-cast-empty', '08b-plate-image-encode-error', '12-ai-missing-question',
+    '13-ai-rate-limit', '16a-ai-reading', '19-journal-record', '19e-journal-plate-expanded',
+    '23-journal-empty', '26-settings-actions', '32b-help-expanded', '33-footer', '35-pwa-offline-settings'];
+  const states = new Set([...required, ...report.map(row => row.state)]);
+  for (const engine of engines) for (const width of widths) for (const theme of themes) {
+    const captured = report.filter(r => r.engine === engine && r.width === width && r.theme === theme);
+    assert.deepEqual(captured.map(r => r.state).sort(), [...states].sort(), `Incomplete coverage: ${engine} ${width} ${theme}`);
+  }
+}

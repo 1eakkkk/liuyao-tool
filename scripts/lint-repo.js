@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parseSite } from '../clients/desktop/site.cjs';
 
 const DEFAULT_ROOT = fileURLToPath(new URL('../', import.meta.url));
 const IGNORED_DIRS = new Set(['node_modules', '.git', 'dist', 'test-results', '.vite', '.wrangler']);
@@ -195,14 +197,13 @@ export function checkNoSecrets(root = DEFAULT_ROOT) {
 }
 
 export function checkProtectedFiles(root = DEFAULT_ROOT) {
-  if (process.env.ALLOW_PROTECTED_EDIT === '1') return;
   const manifestPath = path.join(root, 'scripts', 'protected-manifest.json');
   if (!fs.existsSync(manifestPath)) throw new Error('Missing scripts/protected-manifest.json');
   const { files } = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   for (const [rel, spec] of Object.entries(files)) {
     const full = path.join(root, ...rel.split('/'));
     if (!fs.existsSync(full)) {
-      throw new Error(`Protected file missing: ${rel} (set ALLOW_PROTECTED_EDIT=1 only when explicitly requested by user)`);
+      throw new Error(`Protected file missing: ${rel}`);
     }
     const buf = fs.readFileSync(full);
     const bytes = spec.mode === 'raw'
@@ -227,24 +228,35 @@ export function checkProtectedFiles(root = DEFAULT_ROOT) {
 }
 
 const PROCEDURAL_MD_RE = /^(?:docs\/)?(?:SUMMARY|NOTES|CHANGELOG|TODO|WALKTHROUGH|PROCESS_.*|NEW_.*|.*_SUMMARY|.*_NOTES|.*_CHANGELOG|.*_WALKTHROUGH)\.md$/i;
+const RULE_FILE = /(?:^|\/)(?:\.(?:cursor|windsurf)rules|\.(?:cursor|windsurf|claude|codex)\/rules\/.+|\.codex\/config\.toml|[^/]+\.rules)$/i;
 
 export function checkMarkdownHygiene(root = DEFAULT_ROOT) {
-  const mdFiles = walkFiles(root).filter(f => /\.(?:md|mdc)$/i.test(f));
+  const mdFiles = walkFiles(root).filter(f => /\.(?:md|mdc|mdx)$/i.test(f) || RULE_FILE.test(toPosix(root, f)));
   const allowlistPath = path.join(root, 'scripts', 'md-allowlist.json');
-  const allowlist = fs.existsSync(allowlistPath)
-    ? new Set(JSON.parse(fs.readFileSync(allowlistPath, 'utf8')).allowed)
-    : null;
+  const policy = fs.existsSync(allowlistPath) ? JSON.parse(fs.readFileSync(allowlistPath, 'utf8')) : null;
+  if (policy && (!Array.isArray(policy.allowed) || (policy.rootBytes !== undefined &&
+      (!Number.isSafeInteger(policy.rootBytes) || policy.rootBytes < 0)))) throw new Error('Invalid Markdown policy');
+  const allowlist = new Set(policy?.allowed);
+  const manifest = path.join(root, 'scripts', 'protected-manifest.json');
+  if (fs.existsSync(manifest)) {
+    for (const name of Object.keys(JSON.parse(fs.readFileSync(manifest, 'utf8')).files)) {
+      if (name.endsWith('.md') && /^(docs\/|experiments\/phase8\/)/.test(name)) allowlist.add(name);
+    }
+  }
 
   for (const file of mdFiles) {
     const rel = toPosix(root, file);
     if (PROCEDURAL_MD_RE.test(rel)) {
       throw new Error(`Procedural summary Markdown file is forbidden: ${rel}`);
     }
-    if (allowlist && !allowlist.has(rel)) {
-      throw new Error(`Unapproved Markdown file "${rel}" (not in scripts/md-allowlist.json; put rules in code/tests/lints, not prose)`);
+    if (policy && !allowlist.has(rel)) {
+      throw new Error(`Unapproved Markdown file or agent rule: ${rel}`);
     }
 
     const raw = fs.readFileSync(file, 'utf8');
+    if (rel === 'AGENTS.md' && Buffer.byteLength(raw.replaceAll('\r\n', '\n')) > policy?.rootBytes) {
+      throw new Error('AGENTS.md exceeds the instruction budget');
+    }
     const withoutFences = raw.replace(/````[\s\S]*?````|```[\s\S]*?```/g, '');
     const linkRe = /!?\[[^\]]*\]\(([^)]+)\)|<img\s+[^>]*src=["']([^"']+)["']/g;
     let m;
@@ -287,51 +299,41 @@ export function checkStyleInvariants(root = DEFAULT_ROOT) {
   }
 }
 
-function assertSafeHttpsSiteUrl(raw, fieldName) {
-  let parsed;
-  try { parsed = new URL(raw); }
-  catch { throw new Error(`clients/site.json ${fieldName} is not a valid URL: ${raw}`); }
-  if (parsed.protocol !== 'https:') {
-    throw new Error(`clients/site.json ${fieldName} must use HTTPS`);
+export function checkAndroidVersion(gradle, previous) {
+  const code = s => Number(s.match(/^\s*versionCode\s+(\d+)\s*$/m)?.[1]);
+  const name = s => s.match(/^\s*versionName\s+['"]([^'"]+)['"]\s*$/m)?.[1];
+  if (!(code(gradle) >= 2)) throw new Error('Android versionCode must be at least 2');
+  if (previous && !(code(gradle) > code(previous) ||
+      (name(gradle) === name(previous) && code(gradle) === code(previous)))) {
+    throw new Error('Android versionCode must increase on a new version and cannot decrease');
   }
-  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
-    throw new Error(`clients/site.json ${fieldName} must not include credentials, query params, or hash fragments`);
-  }
+  return name(gradle);
 }
 
-export function checkClientContracts(root = DEFAULT_ROOT) {
+export function checkClientContracts(root = DEFAULT_ROOT, base) {
   const siteJsonPath = path.join(root, 'clients', 'site.json');
-  if (!fs.existsSync(siteJsonPath)) return;
   const site = JSON.parse(fs.readFileSync(siteJsonPath, 'utf8'));
-  if (site.schema !== 1) throw new Error('clients/site.json must keep schema === 1');
-  if (typeof site.url !== 'string' || !site.url) throw new Error('clients/site.json missing url');
-  assertSafeHttpsSiteUrl(site.url, 'url');
-  if (site.fallbackUrl !== null && site.fallbackUrl !== '') {
-    if (typeof site.fallbackUrl !== 'string') throw new Error('clients/site.json fallbackUrl must be string or null');
-    assertSafeHttpsSiteUrl(site.fallbackUrl, 'fallbackUrl');
-  }
+  if (!parseSite(site)) throw new Error('clients/site.json must use HTTPS addresses without credentials, queries or fragments and schema 1');
 
   const desktopPkgPath = path.join(root, 'clients', 'desktop', 'package.json');
   const desktopLockPath = path.join(root, 'clients', 'desktop', 'package-lock.json');
   const androidGradlePath = path.join(root, 'clients', 'android', 'app', 'build.gradle');
-  if (fs.existsSync(desktopPkgPath) && fs.existsSync(desktopLockPath) && fs.existsSync(androidGradlePath)) {
-    const desktopPkg = JSON.parse(fs.readFileSync(desktopPkgPath, 'utf8'));
-    const desktopLock = JSON.parse(fs.readFileSync(desktopLockPath, 'utf8'));
-    const gradle = fs.readFileSync(androidGradlePath, 'utf8');
-    if (desktopPkg.version !== desktopLock.version) {
-      throw new Error(`Desktop client version mismatch: package.json (${desktopPkg.version}) !== package-lock.json (${desktopLock.version})`);
-    }
-    const verMatch = gradle.match(/versionName\s+['"]([^'"]+)['"]/);
-    if (!verMatch || verMatch[1] !== desktopPkg.version) {
-      throw new Error(`Client version mismatch: desktop (${desktopPkg.version}) !== android versionName (${verMatch?.[1] ?? 'missing'})`);
-    }
-    const codeMatch = gradle.match(/versionCode\s+(\d+)/);
-    if (!codeMatch || Number(codeMatch[1]) < 2) {
-      throw new Error('Android build.gradle must maintain versionCode >= 2');
-    }
-    if (!/applicationId\s+['"]cool\.eak\.liuyao['"]/.test(gradle)) {
-      throw new Error('Android build.gradle must preserve applicationId "cool.eak.liuyao"');
-    }
+  if (base && !/^[a-f0-9]{40}$/.test(base)) throw new Error('Invalid client comparison commit');
+  const previous = base && !/^0+$/.test(base)
+    ? execFileSync('git', ['show', `${base}:clients/android/app/build.gradle`], {cwd: root, encoding: 'utf8'})
+    : null;
+  const desktopPkg = JSON.parse(fs.readFileSync(desktopPkgPath, 'utf8'));
+  const desktopLock = JSON.parse(fs.readFileSync(desktopLockPath, 'utf8'));
+  const gradle = fs.readFileSync(androidGradlePath, 'utf8');
+  if (desktopPkg.version !== desktopLock.version || desktopPkg.version !== desktopLock.packages?.['']?.version) {
+    throw new Error(`Desktop client version mismatch: package.json (${desktopPkg.version}) !== package-lock.json (${desktopLock.version})`);
+  }
+  const androidVersion = checkAndroidVersion(gradle, previous);
+  if (!androidVersion || androidVersion !== desktopPkg.version) {
+    throw new Error(`Client version mismatch: desktop (${desktopPkg.version}) !== Android (${androidVersion})`);
+  }
+  if (!/applicationId\s+['"]cool\.eak\.liuyao['"]/.test(gradle)) {
+    throw new Error('Android build.gradle must preserve applicationId "cool.eak.liuyao"');
   }
 }
 
@@ -360,13 +362,14 @@ export function checkNoOrphanVerifyScripts(root = DEFAULT_ROOT) {
 }
 
 export function lintRepo({ root = DEFAULT_ROOT } = {}) {
+  if (!fs.existsSync(path.join(root, 'scripts', 'md-allowlist.json'))) throw new Error('Missing Markdown policy');
   checkStaticFrontendBoundary(root);
   checkModuleBoundaries(root);
   checkNoSecrets(root);
   checkProtectedFiles(root);
   checkMarkdownHygiene(root);
   checkStyleInvariants(root);
-  checkClientContracts(root);
+  checkClientContracts(root, process.env.CLIENT_BASE_SHA);
   checkNoOrphanVerifyScripts(root);
   return { ok: true };
 }
