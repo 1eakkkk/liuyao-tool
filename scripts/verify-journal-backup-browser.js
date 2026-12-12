@@ -67,7 +67,7 @@ async function assertDrawerEdge(page, selector) {
 
 async function verifyEmptyJournal(page, engine, theme) {
   await assertDrawerEdge(page, '#journalDialog');
-  for (const selector of ['#aiHistorySearch', '#clearHistoryBtn', '.history-stats', '#exportFeedbackBtn']) {
+  for (const selector of ['#aiHistorySearch', '#clearHistoryBtn', '.history-stats', '#exportFeedbackBtn', '#journalResetFilters']) {
     assert(await page.locator(selector).isHidden(), `empty journal hides ${selector}`);
   }
   await expectText(page, '#historyEmpty', '还没有问卦记录');
@@ -85,7 +85,37 @@ async function verify(engine) {
     });
     sessions.push(sender);
     await assertDrawerEdge(sender.page, '#journalDialog');
+    assert(await sender.page.locator('#journalResetFilters').isHidden(), 'reset stays hidden on desktop');
     await sender.page.screenshot({path: `${output}/${engine}-with-records.png`});
+    const narrowList = await journal(browser, 390, 'dark', fixture.stores);
+    sessions.push(narrowList);
+    const narrowJournalPage = narrowList.page;
+    const reset = narrowJournalPage.locator('#journalResetFilters');
+    const search = narrowJournalPage.locator('#aiHistorySearch');
+    await search.fill('不存在的搜索词');
+    await reset.waitFor({state:'visible'});
+    assert.equal(await narrowJournalPage.locator('#historyList .history-item').count(), 0);
+    await reset.click();
+    assert.equal(await search.inputValue(), '');
+    assert.equal(await narrowJournalPage.locator('#journalFilters [data-journal-filter=all]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await narrowJournalPage.locator('#historyList .history-item').count(), 1);
+    assert.equal(await search.evaluate(node => node === document.activeElement), true, 'reset returns keyboard focus to search');
+    await narrowJournalPage.locator('#journalFilters [data-journal-filter=pending]').click();
+    await reset.waitFor({state:'visible'});
+    await search.fill('不存在的搜索词');
+    await reset.press('Enter');
+    assert.equal(await search.inputValue(), '');
+    assert.equal(await narrowJournalPage.locator('#journalFilters [data-journal-filter=all]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await narrowJournalPage.locator('#historyList .history-item').count(), 1);
+    assert(await reset.isHidden());
+    await search.fill('不存在的搜索词');
+    await narrowJournalPage.setViewportSize({width:601,height:820});
+    assert(await reset.isHidden(), 'reset hides immediately when viewport grows beyond 600px');
+    await narrowJournalPage.setViewportSize({width:600,height:820});
+    assert(await reset.isVisible(), 'reset reappears immediately when viewport narrows');
+    await narrowJournalPage.setViewportSize({width:320,height:720});
+    await assertFits(narrowJournalPage, '#journalResetFilters');
+    await narrowJournalPage.screenshot({path:`${output}/${engine}-mobile-no-matches.png`});
     await sender.page.locator('#journalBackupBtn').click();
     assert(await sender.page.evaluate(() => {
       const rect = selector => document.querySelector(selector).getBoundingClientRect();

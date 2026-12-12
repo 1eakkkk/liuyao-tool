@@ -1,3 +1,4 @@
+import { castQuestionInput, questionInput, syncCastingQuestion, syncReadingQuestion } from './dom.js';
 import { switchTab } from './navigation.js';
 import { initializeWorkbench } from './workbench.js';
 import { bindSheet, isBottomSheet } from './dialogs.js';
@@ -7,15 +8,19 @@ import { overdueRegistrationCount } from './judgment-registration.js';
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? true;
 
 export function initializeExperience() {
-  const question=document.getElementById('questionInput');
-  const castingQuestion=document.getElementById('castQuestionInput');
-  // Keep a single question value for all existing guards, requests and exports.
-  castingQuestion.value=question.value;
-  castingQuestion.addEventListener('input',()=>{
-    question.value=castingQuestion.value;
-    question.dispatchEvent(new Event('input',{bubbles:true}));
-  });
-  question.addEventListener('input',()=>{castingQuestion.value=question.value;});
+  syncReadingQuestion();
+  for (const button of document.querySelectorAll('.question-examples [data-example]')) {
+    button.addEventListener('click', () => {
+      if (castQuestionInput.value) return;
+      castQuestionInput.value = button.dataset.example;
+      castQuestionInput.dispatchEvent(new Event('input', { bubbles: true }));
+      castQuestionInput.focus();
+    });
+  }
+  for (const event of ['input', 'compositionend', 'change']) {
+    castQuestionInput.addEventListener(event, syncCastingQuestion);
+  }
+  questionInput.addEventListener('input', syncReadingQuestion);
 
   const viewport=window.visualViewport;
   let viewportWidth=window.innerWidth;

@@ -109,9 +109,21 @@ export function formatPlateAiPrompt(cast, time) {
 let currentCast = null;
 let closePlateImage;
 
+function showPromptGuide(cast, copied = false) {
+  const hasQuestion = !!cast?.question?.text?.trim();
+  const guide = hasQuestion
+    ? '复制内容含你的问题和卦盘。到常用的 AI 对话框粘贴并发送。'
+    : '这卦没有填写问题。复制到 AI 后，请补上问题再发送。';
+  element('platePromptHint').textContent = copied
+    ? (hasQuestion ? '已复制问题和卦盘。打开 AI，长按对话框粘贴并发送。' : '已复制卦盘。请在 AI 对话框粘贴，补上问题再发送。')
+    : guide;
+  element('openAiChat').hidden = !copied;
+}
+
 export function updatePlateShare(cast) {
   if (currentCast !== cast) {
     closePlateImage?.();
+    showPromptGuide(cast);
     const fallback = element('plateCopyFallback');
     fallback.hidden = true;
     fallback.value = '';
@@ -124,12 +136,15 @@ export function updatePlateShare(cast) {
 }
 
 export function initializePlateShare() {
-  async function copy(text, message) {
+  async function copy(text, message, isPrompt = false) {
     const cast = currentCast;
     const fallback = element('plateCopyFallback');
     fallback.hidden = true;
+    showPromptGuide(cast);
     try {
       await copyTextToClipboard(text);
+      if (cast !== currentCast || element('castNext').hidden) return;
+      if (isPrompt) showPromptGuide(cast, true);
       showToast(message, 'success');
     } catch {
       if (cast !== currentCast || element('castNext').hidden) return;
@@ -144,7 +159,7 @@ export function initializePlateShare() {
     if (currentCast) copy(formatPlateText(currentCast, plateTimes.get(currentCast)), '已复制文本排盘');
   });
   element('copyPlatePromptBtn').addEventListener('click', () => {
-    if (currentCast) copy(formatPlateAiPrompt(currentCast, plateTimes.get(currentCast)), '已复制 AI 提示词，可粘贴到对话中');
+    if (currentCast) copy(formatPlateAiPrompt(currentCast, plateTimes.get(currentCast)), '已复制，请到 AI 对话框粘贴', true);
   });
   element('copyPlateShareBtn').addEventListener('click', () => {
     if (!currentCast) return;

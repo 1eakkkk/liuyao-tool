@@ -46,6 +46,18 @@ textarea { max-width:100%; }
 .char-counter { text-align:right; font-size:11px; color:var(--ink-small); transition:var(--interactive-tr); }
 .char-counter.near-limit { color:var(--accent-terra); font-weight:500; }
 #castQuestionInput, #questionInput { display:block; }
+/* Resolve the text color directly so nested WebKit transitions start together. */
+.hero-heading, .hero-heading label, .composer-textarea { color:var(--ink-primary); }
+.question-examples { display:flex; align-items:center; gap:6px; color:var(--ink-secondary); font-size:13px; }
+.composer-textarea:not(:placeholder-shown) + .question-examples { display:none; }
+.question-examples button {
+  min-width:44px; min-height:44px; padding:0 10px; color:var(--ink-primary);
+  border:0; border-radius:var(--r-inner); background:var(--bg-tile); cursor:pointer;
+}
+.question-examples button:hover { background:var(--accent-tint); }
+.prompt-guide { display:flex; align-items:center; flex-wrap:wrap; gap:0 8px; }
+.prompt-guide p { flex:1 1 180px; text-wrap:pretty; }
+.prompt-guide a:not([hidden]) { display:inline-flex; align-items:center; min-height:44px; color:var(--accent); font-size:14px; }
 #questionInput:focus-visible, #castQuestionInput:focus-visible { outline-offset:4px; }
 
 .topbar-inner { padding-inline:max(18px,env(safe-area-inset-left),env(safe-area-inset-right)); }
@@ -223,7 +235,7 @@ textarea { max-width:100%; }
 .plate-rule-row:not(:first-child) { margin-block-start:8px; }
 .plate-rule-group { flex:none; min-width:3.5em; color:var(--ink-small); font-size:12px; }
 .plate-rule-tag {
-  min-height:30px; padding:4px 9px; border-radius:999px; white-space:nowrap;
+  min-height:44px; padding:4px 9px; border-radius:999px; white-space:nowrap;
   background:var(--accent-tint); color:var(--ink-primary); font-size:12px; font-weight:500;
   transition:var(--interactive-tr),transform var(--dur-press) var(--ease-press);
 }
@@ -850,6 +862,12 @@ table.ref-wide th:first-child { width:30%; }
 .journal-tabs button[aria-selected=true] { background:var(--bg-surface); color:var(--ink-primary); box-shadow:var(--shadow-tile); }
 .journal-review-dot:not([hidden]) { display:inline-block; width:6px; height:6px; background:var(--accent-terra); border-radius:50%; margin-inline-start:5px; vertical-align:super; }
 .journal-dialog .history-search input { margin:0; min-height:44px; }
+.journal-reset-filters { display:none; }
+@media (max-width:600px) {
+  .journal-dialog .journal-reset-filters:not([hidden]) {
+    display:block; margin:0 auto 8px; padding-inline:16px; color:var(--ink-primary); background:var(--accent-tint);
+  }
+}
 .journal-filters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin:5px 0 8px; }
 .journal-filters button { min-height:44px; padding:0 3px; border-radius:999px; font-size:12px; color:var(--ink-secondary); white-space:nowrap; }
 .journal-filters button[aria-pressed=true] { color:var(--ink-primary); background:var(--accent-tint); }

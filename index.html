@@ -235,11 +235,18 @@
           <div class="coin-setting coin-orbit-box stagger-in" style="--d:0" aria-hidden="true"><img class="casting-coins" src="./src/assets/casting-coins.webp" alt="" width="362" height="240" fetchpriority="high"></div>
           <p class="hero-eyebrow stagger-in" style="--d:1">火珠林纳甲法</p>
           <h2 class="casting-title hero-heading stagger-in" style="--d:2"><label for="castQuestionInput">这一卦，想问什么？</label></h2>
-          <p class="casting-description hero-desc balance-text stagger-in" style="--d:3">定意而后起卦。程序排定事实，模型推演象意，所有记录只留在当前浏览器。</p>
+          <p class="casting-description hero-desc balance-text stagger-in" style="--d:3">一次问一件事，写清时间和想做的选择。摇卦后，可把问题和卦盘一起复制给 AI。</p>
         </header>
         <div class="question-composer composer-card stagger-in" style="--d:4">
           <div class="composer-inner-well">
-          <textarea class="composer-textarea" id="castQuestionInput" aria-label="所问之事" maxlength="500" rows="3" autocomplete="off" placeholder="写下此刻真正牵挂的一件事，也可以先默念后直接摇卦…"></textarea></div>
+          <textarea class="composer-textarea" id="castQuestionInput" aria-label="所问之事" maxlength="500" rows="3" autocomplete="off" placeholder="写下你的问题，或选一个例子改一改…"></textarea>
+          <div class="question-examples" role="group" aria-label="填入提问示例">
+            <span>试一试</span>
+            <button type="button" data-example="未来一个月，我该怎样准备转岗面试？">工作</button>
+            <button type="button" data-example="这周我想主动和对方沟通，应该注意什么？">感情</button>
+            <button type="button" data-example="离考试还有两个月，我该怎样安排复习？">学习</button>
+          </div>
+          </div>
           <div class="cast-options tile-grid">
             <details class="mode-settings" name="cast-options">
               <summary id="castModeTile" class="cast-tile control-tile"><span class="tile-icon-well"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M9.5 9.5h5v5h-5z"/></svg></span><span class="tile-text"><span class="tile-label">起卦方式</span><strong class="tile-value" id="castModeValue">逐爻亲投</strong></span><span class="tile-chevron" aria-hidden="true">▾</span></summary>
@@ -301,12 +308,16 @@
           </details>
           <div class="cast-next" id="castNext" hidden>
             <div class="cast-next-actions">
-            <button class="cast-btn" id="gotoAiTabBtn" type="button">解读这一卦<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
-              <button class="ai-btn ghost" id="newCastBtn" type="button">另起一卦</button>
+              <button class="cast-btn" id="copyPlatePromptBtn" type="button" aria-describedby="platePromptHint">复制给 AI</button>
+              <button class="ai-btn ghost" id="gotoAiTabBtn" type="button">站内解读<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+            </div>
+            <div class="prompt-guide">
+              <p id="platePromptHint" class="reading-note plate-share-note" role="status"></p>
+              <a id="openAiChat" href="https://chat.deepseek.com/" target="_blank" rel="noopener noreferrer" hidden>打开 DeepSeek ↗</a>
             </div>
             <div class="plate-copy-actions">
               <button class="ai-btn ghost" id="copyPlateTextBtn" type="button">复制文本排盘</button>
-              <button class="ai-btn ghost" id="copyPlatePromptBtn" type="button">复制 AI 提示词</button>
+              <button class="ai-btn ghost" id="newCastBtn" type="button">另起一卦</button>
               <button class="ai-btn ghost" id="copyPlateShareBtn" type="button" aria-describedby="plateShareLimit">复制分享链接</button>
               <button class="ai-btn ghost" id="openPlateImageBtn" type="button" aria-haspopup="dialog" aria-controls="plateImageDialog">分享长图</button>
             </div>
@@ -501,7 +512,7 @@
         <div id="readingExportArea" class="reading-card export-card" hidden>
           <label for="readingPrompt">复制提示词给外部 AI</label>
           <textarea id="readingPrompt" class="prompt-output-text" readonly rows="7"></textarea>
-          <div class="ai-row reading-export-actions"><button id="readingCopyPrompt" class="ai-btn ghost" type="button">复制提示词</button><button id="readingCancelExport" class="ai-btn ghost" type="button">取消本轮导出</button></div>
+          <div class="ai-row reading-export-actions"><button id="readingCopyPrompt" class="ai-btn ghost" type="button">复制给 AI</button><button id="readingCancelExport" class="ai-btn ghost" type="button">取消本轮导出</button></div>
           <label for="readingPaste">贴回外部回复</label>
           <textarea id="readingPaste" class="prompt-output-text" maxlength="64001" rows="5" placeholder="粘贴外部 AI 的自然语言回复，无需 JSON 或特定格式"></textarea>
           <button id="readingImport" class="ai-btn" type="button">整理并显示解读</button>
@@ -708,6 +719,7 @@
           <strong>还没有问卦记录</strong>
           <p>完成解读后会在这里显示，已有备份也可以从「备份」恢复。</p>
         </div>
+        <button type="button" class="journal-tool journal-reset-filters" id="journalResetFilters" hidden>清除筛选</button>
         <div class="history-list" id="historyList" hidden></div>
       </section>
       <article id="journalDetail" class="history-detail" hidden>

@@ -29,6 +29,35 @@ function lineFacts(line, branches = {}) {
 
 const codes = facts => facts.map(fact => fact.code);
 
+test('only the same moving line and its changed branch form 回头合 or 回头冲', () => {
+  const combined = ['子丑', '寅亥', '卯戌', '辰酉', '巳申', '午未'];
+  const clashed = ['子午', '丑未', '寅申', '卯酉', '辰戌', '巳亥'];
+  const branches = '子丑寅卯辰巳午未申酉戌亥';
+  const relations = line => codes(lineFacts(line)).filter(code => ['return-combine', 'return-clash'].includes(code));
+  for (const branch of branches) {
+    for (const other of branches) {
+      const matches = pair => pair === branch + other || pair === other + branch;
+      const expected = combined.some(matches) ? ['return-combine'] : clashed.some(matches) ? ['return-clash'] : [];
+      const line = { branch, changed: { branch: other } };
+      expect(relations({ ...line, moving: true })).toEqual(expected);
+      expect(relations(line)).toEqual([]);
+    }
+  }
+  const sample = { branch: '子', moving: true, changed: { branch: '丑' } };
+  for (const override of [{ moving: 'false' }, { changed: null }, { branch: 'toString' },
+    { changed: { element: '土' } }, { changed: { branch: '未知' } }]) {
+    expect(relations({ ...sample, ...override })).toEqual([]);
+  }
+  expect(codes(lineFacts(sample, { day: '午', month: '午' }))).toEqual([
+    'month-clash', 'day-clash', 'return-control', 'return-combine',
+  ]);
+  const cast = castByNames('地雷复', '巽为风');
+  const facts = evaluatePlateRules(cast).lines;
+  expect(evaluatePlateRules(normalizeLegacyCast(toLegacyCast(cast))).lines).toEqual(facts);
+  expect(facts.filter(f => f.code === 'return-combine').map(f => f.position)).toEqual([1, 2, 3]);
+  expect(facts.filter(f => f.code === 'return-clash').map(f => f.position)).toEqual([5, 6]);
+});
+
 test('all 64 hexagrams match the named six-combination, six-clash and palace-stage sets', () => {
   const sets = Object.fromEntries(['six-combinations', 'six-clashes', 'wandering', 'returning'].map(code => [code, []]));
   for (const { name } of Object.values(EIGHT_PALACE_MAP)) {

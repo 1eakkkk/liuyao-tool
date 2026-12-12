@@ -41,6 +41,10 @@ const definitions = {
     samePosition],
   'return-control': ['回头克', 'change', 'terra', '变爻反过来克制本爻，传统上用来参考原来这一爻受牵制的情况。',
     samePosition],
+  'return-combine': ['回头合', 'change', 'accent', '变爻的地支与本位动爻的地支六合。是否有助于所问之事，还要结合其他条件。',
+    samePosition],
+  'return-clash': ['回头冲', 'change', 'sand', '变爻的地支与本位动爻的地支六冲。具体影响还要结合本爻旺衰和其他生扶。',
+    samePosition],
   'month-clash': ['月破', 'month', 'terra', '传统上把月建的冲视为这一爻当月受影响的线索，仍需结合其他生扶。',
     '月建沖之爲月破逐月之破日是也。'],
   'day-clash': ['日冲', 'day', 'sand', '日辰和爻的地支相冲，具体作用还要结合动静及其他生扶。',
@@ -80,6 +84,9 @@ function describe(fact) {
   }
   if (code === 'advance' || code === 'retreat') {
     return `${line}${original}动变${changed}，属化${definitions[code][0]}。`;
+  }
+  if (code === 'return-combine' || code === 'return-clash') {
+    return `${line}由${original}变为${changed}，变支与本位原支${code === 'return-combine' ? '六合' : '六冲'}，属${definitions[code][0]}。`;
   }
   if (code === 'return-generate' || code === 'return-control') {
     return `${line}由${original}变为${changed}，变爻${fact.changedElement}${code === 'return-generate' ? '生' : '克'}本爻${fact.element}。`;

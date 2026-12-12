@@ -94,6 +94,10 @@ function lineRules(line, month, day) {
     const returning = returnCodes[getHuitouRelation(element, changedElement)];
     if (advance) facts.push({ code: advance, original, changed });
     if (returning) facts.push({ code: returning, original, changed, element, changedElement });
+    if (line.moving === true && branch && changedBranch) {
+      if (LIUHE_PAIR[branch] === changedBranch) facts.push({ code: 'return-combine', original, changed });
+      if (LIUCHONG_PAIR[branch] === changedBranch) facts.push({ code: 'return-clash', original, changed });
+    }
   }
   if (line.hidden) {
     const hiddenBranch = branchOf(line.hidden.branch);

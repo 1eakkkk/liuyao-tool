@@ -67,6 +67,80 @@ async function verifyPlateImageActions(page, engine) {
   assert.equal(await preview.getAttribute('src'), null);
 }
 
+async function verifyFirstPrompt(browser, base, engine) {
+  const page = await browser.newPage({
+    viewport: {width: 390, height: 820}, isMobile: true, hasTouch: true,
+    serviceWorkers: 'block', reducedMotion: 'reduce',
+    ...(engine === 'chromium' ? {userAgent: 'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36 MicroMessenger/8.0.56'} : {}),
+  });
+  try {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {value: {
+      writeText: async text => {
+        if (window.denyCopy) throw new DOMException('Denied', 'NotAllowedError');
+        window.lastCopied = text;
+      },
+    }}));
+    await page.goto(base);
+    const input = page.locator('#castQuestionInput');
+    const example = page.locator('[data-example]').first();
+    await example.tap();
+    assert.equal(await input.inputValue(), await example.getAttribute('data-example'));
+    assert.equal(await page.inputValue('#questionInput'), await input.inputValue());
+    assert(await example.isHidden());
+    await input.fill('');
+    await selectCastingMode(page, 'quick');
+    const first = '今年学习计划如何安排？\n想兼顾工作。';
+    // Simulate a webview that has committed text but has not sent the last input event.
+    await input.evaluate((node, value) => { node.focus(); node.value = value; }, first);
+    assert.equal(await page.inputValue('#questionInput'), '');
+    await page.locator('#castBtn').tap();
+    const copy = page.locator('#copyPlatePromptBtn');
+    const link = page.locator('#openAiChat');
+    await copy.waitFor();
+    assert(await link.isHidden());
+    await copy.tap();
+    const prompt = await page.evaluate(() => window.lastCopied);
+    assert.equal(prompt.split(first).length, 2);
+    assert(prompt.indexOf(first) < prompt.indexOf('排盘数据：\n'));
+    assert(!prompt.includes('请在这里填写想问的问题'));
+    assert.equal(await page.inputValue('#questionInput'), first);
+    assert(await page.locator('#caster.active').isVisible());
+    assert.match(await page.textContent('#platePromptHint'), /已复制问题和卦盘/);
+    assert.equal(await link.getAttribute('href'), 'https://chat.deepseek.com/');
+    assert(await link.isVisible());
+    await page.locator('#castNext').screenshot({path:'test-results/entry/' + engine + '-copy-guide.png'});
+    await page.evaluate(() => { window.denyCopy = true; });
+    await copy.tap();
+    const fallback = page.locator('#plateCopyFallback');
+    await fallback.waitFor();
+    assert.equal(await fallback.inputValue(), prompt);
+    assert(await link.isHidden());
+    await page.evaluate(() => { window.denyCopy = false; });
+    await page.locator('#newCastBtn').tap();
+    const second = '下个月搬家要注意什么？';
+    await input.fill(second);
+    await page.locator('#castBtn').tap();
+    await page.locator('#confirmOkBtn').tap();
+    await page.locator('#castBtn:enabled').waitFor();
+    await copy.tap();
+    const next = await page.evaluate(() => window.lastCopied);
+    assert(next.includes(second) && !next.includes(first));
+
+    await page.goto(new URL('?c=966866&t=' + (1760000000000).toString(36) + '.480', base).href);
+    await copy.waitFor();
+    assert.match(await page.textContent('#platePromptHint'), /补上问题/);
+    for (const [code, name] of [['return-combine', '回头合'], ['return-clash', '回头冲']]) {
+      const tag = page.locator('#plateWrap [data-plate-rule=' + code + ']').first();
+      await tag.tap();
+      const fact = page.locator('#plateWrap .plate-rule-fact:visible');
+      assert((await fact.innerText()).includes(name));
+      await page.locator('#plateWrap .plate-rule-explainer:visible').screenshot({
+        path:'test-results/entry/' + engine + '-' + code + '.png',
+      });
+    }
+  } finally { await page.close(); }
+}
+
 async function verifySharedPlate(browser, base, engine) {
   const sender = await browser.newPage({ viewport: { width: 320, height: 740 }, timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
   const receiver = await browser.newPage({ viewport: { width: 320, height: 740 }, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' });
@@ -392,6 +466,7 @@ try {for(const engine of browserEngines()) {
   assert.deepEqual(errors,[]);report.push({engine,width,reset:'reload-back-short-visit-and-30-minute-return',emptyRecast:'no-confirmation',navigation:'two-primary-and-learning-menu',journal:'modal-and-focus-return',errors});
   await page.close();
  }
+ await verifyFirstPrompt(browser, target || server.resolvedUrls.local[0], engine);
  await verifySharedPlate(browser, target || server.resolvedUrls.local[0], engine);
  console.log(`${engine}: text, share links, PNG actions, clipboard fallback and full quota passed`);
  }finally{await browser.close();}

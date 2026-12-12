@@ -1,3 +1,4 @@
+import { hasNewCastingDraft } from '../ui/dom.js';
 import { castStore } from './cast-store.js';
 import { showToast, showConfirm } from '../ui/dialogs.js';
 import { logCastEvent, castQuota } from '../storage/cast-log.js';
@@ -84,9 +85,10 @@ async function guardBeforeCast(opts = {}){
     // （currentConversation 等），没碰 castStore.legacy / lastCastQuestion，
     // 导致用户就算把问题框里的字删光，这两个变量依然停在"上一卦"的值上，一摇卦立刻又撞上
     // 同一条拦截逻辑——不清掉这两个变量，这条老毛病换个壳还会再犯一次。
+    const preserveDraft = hasNewCastingDraft(castStore.question);
     if(state.castMode === 'manual' && !background) castStore.legacy = null;
     if(state.castMode === 'manual' && !background) castStore.question = '';
-    if(!skipCastConfirm && state.castMode === 'manual' && !background){
+    if(!preserveDraft && !skipCastConfirm && state.castMode === 'manual' && !background){
       // 只有"摇卦"/"生成排盘"这种不一定跟问题绑定、可以直接重摇的场景，才顺手清空问题框
       // （呼应罗士程的建议：点另一卦的同时直接消去这里的文本）；"AI 解读"/"输出提示词"走
       // skipCastConfirm 这条分支时，输入框里的文字就是用户马上要问的新问题，不能跟着清掉。

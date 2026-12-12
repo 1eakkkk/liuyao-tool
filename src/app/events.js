@@ -21,7 +21,7 @@ import { syncSelects } from '../ui/selects.js';
 import { initializeProviderSettings, updateApiKeyStatus, refreshPriceOverridePlaceholders, fillPriceOverrideInputs, lockApiKeyInput, unlockApiKeyInput } from '../ui/settings.js';
 import { showToast, showConfirm, ONBOARD_KEY, updateOnboardFade, openOnboard, closeOnboard, bindSheet, bindSheetGrip } from '../ui/dialogs.js';
 import { bindCharCounter } from '../ui/helpers.js';
-import { svg, dayGanzhiSelect, dayLookupDateInput, castBtn, plateWrap, castModeToggle, systemCastPanel, manualCastPanel, manualCastBtn, onboardCloseBtn, helpFab, onboardScroll, questionInput, questionCharCounter, interpretBtn, aiStatus, promptBtn, followUpCharCounter, stopGenBtn, toggleSettingsBtn, aiSettings, apiKeyInput, saveKeyBtn, clearKeyBtn, styleSelect, customStyleWrap, customStyleInput, roleSelect, roleHint, customRoleWrap, customRoleInput, effortSelect, modelSelect, priceHit, priceMiss, priceOutput, savePriceOverrideBtn, resetPriceOverrideBtn, gotoAiTabBtn, historyPanel, clearHistoryBtn } from '../ui/dom.js';
+import { syncCastingQuestion, svg, dayGanzhiSelect, dayLookupDateInput, castBtn, plateWrap, castModeToggle, systemCastPanel, manualCastPanel, manualCastBtn, onboardCloseBtn, helpFab, onboardScroll, questionInput, questionCharCounter, interpretBtn, aiStatus, promptBtn, followUpCharCounter, stopGenBtn, toggleSettingsBtn, aiSettings, apiKeyInput, saveKeyBtn, clearKeyBtn, styleSelect, customStyleWrap, customStyleInput, roleSelect, roleHint, customRoleWrap, customRoleInput, effortSelect, modelSelect, priceHit, priceMiss, priceOutput, savePriceOverrideBtn, resetPriceOverrideBtn, gotoAiTabBtn, historyPanel, clearHistoryBtn } from '../ui/dom.js';
 import { LS_KEY_CAST_LOG, configureQuotaNotifications, logCastEvent } from '../storage/cast-log.js';
 import { LS_KEY_HISTORY, loadHistory, saveHistory, LS_KEY_LIFETIME_STATS, clearLifetimeStats } from '../storage/history.js';
 import { loadRoleChoice, saveRoleChoice, loadCustomRole, saveCustomRole, loadModelChoice, saveModelChoice, savePriceOverride, clearPriceOverride, loadApiKey, saveApiKey, clearApiKey, loadStyleChoice, saveStyleChoice, loadCustomStyle, saveCustomStyle, loadEffortChoice, saveEffortChoice } from '../storage/settings.js';
@@ -232,6 +232,7 @@ dayLookupTimeInput.addEventListener('change',()=>{
 castBtn.addEventListener('click', async (event)=>{
   if(castBtn.disabled) return;
   castBtn.disabled=true;
+  syncCastingQuestion();
   if(!(await guardBeforeCast())) { castBtn.disabled=false; return; }
   document.querySelector('.physics-inline .physics-close')?.click();
   const modeButtons=castModeToggle.querySelectorAll('.mode-btn');
@@ -247,7 +248,7 @@ castBtn.addEventListener('click', async (event)=>{
   readingLocks.forEach(node => { node.disabled = true; });
   try{
     const cast = castPace.value === 'quick' ? performQuickCast : performCast;
-    await cast({ clearQuestionOnCommit: !!castStore.legacy }, event);
+    await cast({ clearQuestionOnCommit: !!castStore.canonical }, event);
   }catch(e){
     showToast(e.message, e.name === 'AbortError' ? 'info' : 'error');
   }finally{
@@ -319,7 +320,7 @@ manualCastBtn.addEventListener('click', async ()=>{
   // 否则只要一直把问题框留空、反复改六爻选项点"生成排盘"，就能绕开
   // 10分钟最多3次的频率限制无限重摇，跟系统摇卦模式的规矩不一致。
   // 所以修正录入依然要占用一次摇卦名额（logCastEvent），只是跳过"是否同一件事"的比对。
-  const currentQuestion = questionInput ? questionInput.value.trim() : '';
+  const currentQuestion = syncCastingQuestion();
   const sameQuestion = castStore.legacy &&
     (currentQuestion === '' || isSameQuestion(currentQuestion, castStore.question || ''));
   if(castStore.legacy && castStore.legacy.source === 'manual' && sameQuestion){

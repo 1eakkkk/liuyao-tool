@@ -61,7 +61,7 @@ export function tokenizeLineMentions(text) {
   return { tokens, lines: [...lines].sort((a, b) => a - b) };
 }
 
-function describePlateFacts(canonical) {
+function describePlateFacts(canonical, hasRuleNotes) {
   const { primary, changed, transition, lines } = evaluatePlateRules(canonical);
   const items = [];
   const shapeText = (prefix, list) => {
@@ -81,7 +81,9 @@ function describePlateFacts(canonical) {
   }
   for (const f of lines) {
     const pos = `第${f.position}爻`;
-    if (f.code === 'month-clash') items.push(`${pos}：月破（${f.original}与${f.month}月建相冲）`);
+    if (f.code === 'return-combine' || f.code === 'return-clash') {
+      if (!hasRuleNotes) items.push(`${pos}：${f.code === 'return-combine' ? '回头合' : '回头冲'}（${f.original}变${f.changed}）`);
+    } else if (f.code === 'month-clash') items.push(`${pos}：月破（${f.original}与${f.month}月建相冲）`);
     else if (f.code === 'day-clash') {
       const hint = f.hint ? `，静爻可参考${f.hint}` : '';
       items.push(`${pos}：日冲（${f.original}与${f.day}日辰相冲${hint}）`);
@@ -138,7 +140,7 @@ export function buildUnifiedPlateText(canonical, { backgroundSearch = null, incl
     sections.push(plateRulePromptNotes(canonical));
   }
 
-  const ruleNotes = [...describePlateFacts(canonical), ...describeEngineHighlights(canonical)];
+  const ruleNotes = [...describePlateFacts(canonical, includeShareHeader), ...describeEngineHighlights(canonical)];
   if (ruleNotes.length) {
     sections.push(`【盘面格局与局部规则（程序已核对）】\n${ruleNotes.join('\n')}`);
   }
@@ -170,7 +172,7 @@ export function buildUnifiedExportPrompt(canonical, { backgroundSearch = null, p
     `${buildUnifiedSystemPrompt()}\n\n${EXPORT_SEARCH_HINT}\n` +
     `======== 角色设定与回复规则结束 ========\n\n` +
     `======== 本次排盘数据与提问 ========\n` +
-    `排盘数据：\n${plateText}\n\n提问者的问题是：${question}\n` +
+    `提问者的问题是：${question}\n\n排盘数据：\n${plateText}\n` +
     `======== 数据与提问结束 ========\n\n` +
     `请严格依据以上排盘数据给出自然语言解卦回复。不要输出 JSON、不要使用 Markdown 语法、不要输出前言或免责声明，直接从解卦正文开始。`;
 }
@@ -325,6 +327,12 @@ export function checkReadingFacts(text, canonical) {
             }
             if (/^[^，。；;]{0,8}化退神/.test(tail) && !codes.has('retreat')) {
               addWarning(`第 ${token.line} 爻并非化退神，请以左侧排盘为准`);
+            }
+            if (/^[^，。；;]{0,8}回头合/.test(tail) && !codes.has('return-combine')) {
+              addWarning(`第 ${token.line} 爻并非回头合，请以左侧排盘为准`);
+            }
+            if (/^[^，。；;]{0,8}回头冲/.test(tail) && !codes.has('return-clash')) {
+              addWarning(`第 ${token.line} 爻并非回头冲，请以左侧排盘为准`);
             }
             if (/^[^，。；;]{0,8}回头生/.test(tail) && !codes.has('return-generate')) {
               addWarning(`第 ${token.line} 爻并非回头生，请以左侧排盘为准`);

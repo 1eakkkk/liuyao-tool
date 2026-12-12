@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildCanonicalCast } from '../../src/core/normalize.js';
+import { buildUnifiedPlateText, checkReadingFacts } from '../../src/ai/unified.js';
 import { lineFromSum } from '../../src/core/physics.js';
 import { sharedCastCalendar } from '../../src/ui/calendar-input.js';
 import { decodePlateShare, encodePlateShare, formatPlateAiPrompt, formatPlateText } from '../../src/ui/plate-share.js';
@@ -33,6 +34,18 @@ describe('text plate', () => {
 });
 
 describe('one-click AI prompt', () => {
+  it('reports both return relations in the AI data and checks claims by line', () => {
+    const cast = chart([9, 6, 6, 8, 6, 6]);
+    for (const text of [buildUnifiedPlateText(cast), formatPlateAiPrompt(cast, time)]) {
+      expect(text).toContain('回头合');
+      expect(text).toContain('回头冲');
+    }
+    expect(checkReadingFacts('第1爻回头合。第5爻回头冲。第4爻没有回头合。', cast).warnings).toEqual([]);
+    const { warnings } = checkReadingFacts('第1爻回头冲。第5爻回头合。', cast);
+    expect(warnings.join('')).toContain('第 1 爻并非回头冲');
+    expect(warnings.join('')).toContain('第 5 爻并非回头合');
+  });
+
   it('includes the question, current cast, method and linked classical references', () => {
     const prompt = formatPlateAiPrompt(chart(), time);
     expect(prompt).toContain('角色设定');

@@ -68,6 +68,31 @@ const onboardFade = document.getElementById('onboardFade');
 
 // ---- UI 绑定 ----
 const questionInput = document.getElementById('questionInput');
+export const castQuestionInput = document.getElementById('castQuestionInput');
+
+// A mirrored edit on the reading page belongs to the previous cast.
+let editedOnCaster = false;
+export function syncReadingQuestion() {
+  if (castQuestionInput.value !== questionInput.value) {
+    editedOnCaster = false;
+    castQuestionInput.value = questionInput.value;
+  }
+}
+
+export function hasNewCastingDraft(previous) {
+  return editedOnCaster && castQuestionInput.value.trim() !== previous;
+}
+
+// An IME can update the visible textarea before delivering its final input event.
+export function syncCastingQuestion() {
+  const value = castQuestionInput.value;
+  if (questionInput.value !== value) {
+    editedOnCaster = true;
+    questionInput.value = value;
+    questionInput.dispatchEvent(new Event('input', {bubbles:true}));
+  }
+  return value.trim();
+}
 
 const questionCharCounter = document.getElementById('questionCharCounter');
 

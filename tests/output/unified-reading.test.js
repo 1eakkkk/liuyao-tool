@@ -27,7 +27,7 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-test('unified plate text injects 18-rule + 25-rule + elemental references without internal IDs', () => {
+test('unified plate text injects plate rules, structured rules and elemental references without internal IDs', () => {
   const plate = buildUnifiedPlateText(canonical, { includeShareHeader: true });
   expect(plate).toContain('【盘面格局与局部规则（程序已核对）】');
   expect(plate).toContain('【基础五行生克对照（仅标方向，不单独定吉凶）】');

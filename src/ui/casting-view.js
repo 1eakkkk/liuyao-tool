@@ -70,7 +70,7 @@ function renderPlate(lines, source='system', sharedTime = null){
   const calendar = sharedTime ? sharedCastCalendar(sharedTime) : resolveCastCalendar();
   const daySelectionMode = sharedTime ? 'auto' : state.daySelectionMode;
   const canonical = buildCanonicalCast({ lines, source, calendar, daySelectionMode,
-    question: document.getElementById('questionInput')?.value.trim() || '', createdAt: Date.now() });
+    question: sharedTime ? '' : document.getElementById('questionInput').value.trim(), createdAt: Date.now() });
   const cast = toLegacyCast(canonical), lineData = toPlateLineData(canonical);
   const {lines:structuredLines,guaName,bianGuaName} = cast;
   let rowsHtml = '';
@@ -140,11 +140,6 @@ function renderPlate(lines, source='system', sharedTime = null){
     rememberPlateTime(canonical, sharedTime ?? { timestamp: calendar.now.getTime(), offset: -calendar.now.getTimezoneOffset() });
   }
   if(window.updateCurrentCastStatus) window.updateCurrentCastStatus();
-  // 同步记一下这次摇卦时输入框里的问题文字和摇卦时间，
-  // 供下次摇卦时判断是不是换了新问题、以及空问题的卦能否被后写的问题"认领"
-  const qEl = document.getElementById('questionInput');
-  castStore.question = qEl ? qEl.value.trim() : '';
-  castStore.time = Date.now();
   // 每次重新摇卦（不管是点"摇卦"/"生成排盘"直接起的新卦，还是经由"AI 解读"里自动重摇的），
   // 之前的AI解读结果和整个对话上下文都已经过期，必须一起清掉，否则会出现
   // "排盘表已经换成新卦，但点‘追问’却还在基于上一卦的对话上下文回答" 的错位。

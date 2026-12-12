@@ -41,6 +41,21 @@ try {
       await toggle.click();
       assert.equal(await theme(),'light');
       assert.equal(await color(),'#425970');
+      await page.waitForFunction(() => !document.documentElement.classList.contains('theme-switching'));
+      const lag = await page.evaluate(async () => {
+        const title = document.querySelector('.hero-heading label');
+        const red = node => Number(getComputedStyle(node).color.match(/\d+/)[0]);
+        const start = performance.now();
+        document.querySelector('#themeToggle').click();
+        let maxLag = 0;
+        do {
+          await new Promise(requestAnimationFrame);
+          maxLag = Math.max(maxLag, Math.abs(red(document.body) - red(title)));
+        } while (performance.now() - start < 650);
+        return maxLag;
+      });
+      assert(lag < 12, 'Title lagged the page text during theme change by ' + lag);
+      await toggle.click();
       assert.equal(await palette.getAttribute('aria-expanded'),'false');
       await page.reload();
       await page.emulateMedia({colorScheme:'light'});

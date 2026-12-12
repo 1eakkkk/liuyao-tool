@@ -464,7 +464,7 @@ export function initializeReading() {
   document.addEventListener('reading:reset', clearReading);
 
   el('readingCopyPrompt').addEventListener('click', async () => {
-    try { await copyTextToClipboard(el('readingPrompt').value); status('已复制提示词。'); }
+    try { await copyTextToClipboard(el('readingPrompt').value); status('已复制。打开常用的 AI，粘贴到对话框并发送。'); }
     catch { status('自动复制失败，请选中文字手动复制。'); }
   });
   el('readingCopyAll').addEventListener('click', async () => {

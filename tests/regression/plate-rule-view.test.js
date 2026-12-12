@@ -22,7 +22,7 @@ function showRules() {
     changed: [],
     transition: [{ code: 'echo', halves }, { code: 'branch-reversal', halves },
       { code: 'body-reversal', from: '乾为天', to: '坤为地' }],
-    lines: ['advance', 'retreat', 'return-generate', 'return-control', 'month-clash', 'day-clash',
+    lines: ['advance', 'retreat', 'return-generate', 'return-control', 'return-combine', 'return-clash', 'month-clash', 'day-clash',
       'fly-generates', 'hidden-generates', 'fly-controls', 'hidden-controls', 'fly-hidden-equal']
       .map(code => ({ ...line, code })),
   });
@@ -32,10 +32,10 @@ function showRules() {
   return root;
 }
 
-test('each of the 18 displayed rules has an excerpt after its explanation and before a matching chapter link', () => {
+test('each of the 20 displayed rules has an excerpt after its explanation and before a matching chapter link', () => {
   const root = showRules();
   const buttons = [...root.querySelectorAll('[data-plate-rule]')];
-  expect(new Set(buttons.map(button => button.dataset.plateRule)).size).toBe(18);
+  expect(new Set(buttons.map(button => button.dataset.plateRule)).size).toBe(20);
   for (const button of buttons) {
     button.click();
     const region = document.getElementById(button.getAttribute('aria-controls'));
@@ -58,6 +58,7 @@ test('citations backed by the checked repository excerpts preserve the edition t
   const root = showRules();
   for (const [rule, page] of [
     ['month-clash', monthPage], ['day-clash', dayPage], ['return-generate', changePage],
+    ['return-combine', changePage], ['return-clash', changePage],
     ['return-control', changePage], ['advance', advancePage], ['retreat', advancePage],
     ['fly-generates', flyingPage], ['hidden-controls', flyingPage],
   ]) {

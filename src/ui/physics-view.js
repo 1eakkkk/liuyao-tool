@@ -1,14 +1,15 @@
 import { enhanceDetails } from './disclosure.js';
 import { castStore } from '../app/cast-store.js';
 import { renderPlate } from './casting-view.js';
-import { coinLog } from './dom.js';
+import { coinLog, syncCastingQuestion, hasNewCastingDraft } from './dom.js';
 import { logCastEvent } from '../storage/cast-log.js';
 import { createCoinWorld } from '../core/physics.js';
 import { advanceCastCoinWorld } from '../core/physical-settlement.js';
 
 
-function commitPhysicsCast(lines, { clearQuestionOnCommit = false } = {}){
-  if (clearQuestionOnCommit) {
+function commitPhysicsCast(lines, { clearQuestionOnCommit = false, fromReading = false } = {}){
+  if (!fromReading) syncCastingQuestion();
+  if (clearQuestionOnCommit && !hasNewCastingDraft(castStore.question)) {
     const question = document.getElementById('questionInput');
     question.value = ''; question.dispatchEvent(new Event('input'));
   }
@@ -51,7 +52,7 @@ async function solveBackgroundCast(input, onProgress, signal){
 }
 
 async function performBackgroundCast(input, onProgress){
-  return commitPhysicsCast(await solveBackgroundCast(input, onProgress));
+  return commitPhysicsCast(await solveBackgroundCast(input, onProgress), {fromReading:true});
 }
 
 function focusCastSummary(){

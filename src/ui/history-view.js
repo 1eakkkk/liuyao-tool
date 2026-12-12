@@ -28,6 +28,7 @@ const more = el('journalMore');
 const moreButton = el('journalMoreBtn');
 const peek = el('journalLinePeek');
 const filters = el('journalFilters');
+const resetFilters = el('journalResetFilters');
 const statuses = { pending: '待复盘', overdue: '已逾期', reviewed: '已有结果' };
 const emptyMarkup = historyEmpty.innerHTML;
 const drafts = new Map();
@@ -347,6 +348,11 @@ export function initializeJournalViews() {
     renderHistory();
     scroll.scrollTop = 0;
   });
+  resetFilters.addEventListener('click', () => {
+    search.value = '';
+    setFilter('all');
+    search.focus({preventScroll:true});
+  });
   filters.addEventListener('click', event => {
     const button = event.target.closest('[data-journal-filter]');
     if (button) setFilter(button.dataset.journalFilter);
@@ -467,6 +473,7 @@ function renderHistory() {
   el('aiHistorySearchCount').textContent = `显示 ${rows.length} 条，共 ${records.length} 条`;
   for (const button of filters.children) button.setAttribute('aria-pressed', String(button.dataset.journalFilter === filter));
   historyEmpty.hidden = Boolean(rows.length);
+  resetFilters.hidden = !records.length || Boolean(rows.length);
   historyEmpty.innerHTML = records.length && !rows.length ? '<p>没有符合条件的记录。</p>' : emptyMarkup;
   historyList.hidden = !rows.length;
   let lastGroup;
