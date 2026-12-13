@@ -219,6 +219,11 @@ async function drive(browser, engine, width, theme) {
     await capture('06-physical-complete', '#caster', '.physics-review > summary');
     await click('.physics-review > summary');
     await capture('07-physical-review', '#caster', '.physics-inline .physics-record');
+    assert(await page.locator('#plateWrap').isHidden());
+    await capture('07-simple-plate', '#caster', '.plate-view-bar');
+    await click('#expandPlate');
+    await capture('07-simple-detail', '#caster', '#castCalendarSummary');
+    await click('[data-plate-view=pro]');
     await capture('07a-plate-share-actions', '#caster', '.plate-copy-actions');
     await openImage();
     await show('#downloadPlateImageBtn');
@@ -236,6 +241,7 @@ async function drive(browser, engine, width, theme) {
     await closeImage();
 
     await page.goto(share('787788'));
+    assert.equal(await page.locator('[data-plate-view=pro]').getAttribute('aria-pressed'), 'true');
     await show('#castSummary');
     assert.equal(await page.locator('.cast-result .plate-rules').count(), 0);
     await capture('07b-plain-plate', '#caster', '#castSummary');

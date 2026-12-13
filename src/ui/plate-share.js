@@ -3,7 +3,6 @@ import { evaluateRules } from '../rules/engine.js';
 import { buildUnifiedExportPrompt } from '../ai/unified.js';
 import { copyTextToClipboard } from './helpers.js';
 import { bindSheet, bindSheetGrip, showToast } from './dialogs.js';
-import { renderPlateImage } from './plate-image.js';
 
 const SITE_URL = 'https://liuyao.1eak.me/';
 const positions = ['初爻', '二爻', '三爻', '四爻', '五爻', '上爻'];
@@ -107,7 +106,7 @@ export function formatPlateAiPrompt(cast, time) {
   return buildUnifiedExportPrompt(cast, { plateDateText: plateDate(cast, time) });
 }
 
-let currentCast = null;
+let currentCast = null, currentQuestion;
 let closePlateImage;
 
 let copyVersion = 0;
@@ -125,7 +124,8 @@ function resetCopy(cast) {
 }
 
 export function updatePlateShare(cast) {
-  if (currentCast !== cast) {
+  if (currentCast !== cast || currentQuestion !== cast?.question.text) {
+    currentQuestion = cast?.question.text;
     closePlateImage?.();
     resetCopy(cast);
   }
@@ -294,6 +294,8 @@ function initializePlateImage() {
     }
     try {
       const text = include.getAttribute('aria-checked') === 'true' ? question : '';
+      const { renderPlateImage } = await import('./plate-image.js');
+      if (id !== renderId || !dialog.classList.contains('sheet-visible')) return;
       const image = await renderPlateImage(source, text, `一念六爻 · ${SITE_URL}`,
         () => id === renderId && dialog.classList.contains('sheet-visible'));
       if (id !== renderId || !dialog.classList.contains('sheet-visible')) return;

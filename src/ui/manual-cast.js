@@ -131,9 +131,12 @@ function performManualCast(isCorrection){
   const lines = manualLineInputs().map(input => lineFromSum(Number(input.value)));
   coinLog.innerHTML = ''; // 清掉上一次系统摇卦残留的铜钱记录，避免和手动排盘混淆
   renderPlate(lines, 'manual');
-  showToast(isCorrection
-    ? '已按修正后的录入重新排盘（修正录入仍占用一次摇卦次数）'
-    : '已按你手动填入的结果排盘，AI 解读会知道这是你亲自摇的卦', 'success');
+  if (isCorrection) showToast('已按修正结果排盘，占用一次起卦次数。', 'success');
+  queueMicrotask(() => {
+    const summary = document.getElementById('castSummary');
+    summary.focus({preventScroll:true});
+    summary.scrollIntoView({block:'start', behavior:'instant'});
+  });
 }
 
 export { MANUAL_LINE_LABELS, MANUAL_LINE_OPTIONS, buildManualLinesUI, resetManualLines, validateManualLines, renderManualPreview, performManualCast };

@@ -38,6 +38,14 @@ test('64 primary and changed hexagrams have their own local reading for all 4096
   expect(relations.size).toBe(5);
 }, 30000);
 
+test('guide explains the same cast consistently without implying a personalized answer', () => {
+  const cast = castFor([9, 6, 6, 8, 6, 6]);
+  const guide = localReading(cast);
+  expect(guide.summary).toMatch(/本卦“地雷复”常解为/);
+  cast.question.text = '另一个问题';
+  expect(localReading(cast)).toEqual(guide);
+});
+
 test('line notes preserve coexisting relations, calendar facts, and old records', () => {
   const cast = castFor([9, 6, 6, 8, 6, 6]);
   const before = structuredClone(cast);

@@ -32,6 +32,7 @@ async function verifyPlate(browser, engine, width, theme) {
     assert(await fits());
     for (let i = 0; i < 6; i++) await page.locator(`#manualLine${i}`).selectOption('8');
     await page.locator('#manualCastBtn').click();
+    await page.locator('[data-plate-view=pro]').click();
     await calendarToggle.waitFor();
     assert(await calendar.locator('.plate-calendar-content').isHidden());
     assert.equal(await page.locator('#plateWrap .plate-calendar, #factCheckPanel').count(), 0);

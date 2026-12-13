@@ -183,6 +183,7 @@ try {
     await selectCastingMode(page,'manual');
     for(const [index,value] of [7,8,9,7,6,8].entries())await page.locator(`#manualLine${index}`).selectOption(String(value));
     await page.locator('#manualCastBtn').click();
+    await page.locator('[data-plate-view=pro]').click();
     await page.locator('#castSummary').waitFor({state:'visible'});
     if (width>=960) {
       check(await page.getByRole('button',{name:'定位左盘'}).isVisible(),'Desktop shortcut describes the left column',width);

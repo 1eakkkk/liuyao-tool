@@ -77,7 +77,7 @@ export function syncWorkbench(tab = document.querySelector('.panel.active')?.id)
   if (!view) return false;
   const { host, rail, caster, ai, box, controls, result, plate, reading, actions, summary } = view;
   const ready = !!plate.querySelector('table');
-  const desktop = !!wide?.matches && ready && (tab === 'caster' || tab === 'ai');
+  const desktop = !!wide?.matches && ready && result.dataset.view === 'pro' && (tab === 'caster' || tab === 'ai');
   const active = document.activeElement;
   const inContent = result.contains(active) || reading.contains(active);
   if (desktop) {

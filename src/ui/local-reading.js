@@ -87,7 +87,7 @@ export function localReading(cast) {
   const changed = hexagram.changed?.name;
   const moving = lines.filter(line => line.moving === true);
   const summary = [];
-  if (themes.has(primary)) summary.push('本卦“' + primary + '”提醒你，' + themes.get(primary) + '。');
+  if (themes.has(primary)) summary.push('本卦“' + primary + '”常解为' + themes.get(primary) + '。');
   if (moving.length) {
     summary.push('有 ' + moving.length + ' 条动爻（' + moving.map(position).join('、') + '）。');
     if (themes.has(changed)) summary.push('再看变卦“' + changed + '”，' + themes.get(changed) + '。');

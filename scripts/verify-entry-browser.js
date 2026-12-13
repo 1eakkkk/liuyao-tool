@@ -131,6 +131,165 @@ async function verifyChatChoices(page, engine, prompt) {
   assert.equal(await quota(), before);
 }
 
+async function verifyPlateViews(browser, base, engine) {
+  const page = await browser.newPage({
+    viewport:{width:390, height:844}, serviceWorkers:'block', reducedMotion:'reduce',
+  });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const simple = page.locator('[data-plate-view=simple]');
+  const professional = page.locator('[data-plate-view=pro]');
+  const quota = () => page.evaluate(() => localStorage.getItem('liuyao_cast_log'));
+  const history = () => page.evaluate(() => JSON.parse(localStorage.getItem('liuyao_interpret_history') || '[]'));
+  const plate = page.locator('#plateWrap');
+  const expand = page.locator('#expandPlate');
+  const snap = name => page.screenshot({path:'test-results/entry/' + engine + '-view-' + name + '.png',animations:'disabled'});
+  try {
+    await page.goto(base);
+    assert(await simple.isHidden());
+    const question = '这次学习计划如何安排？\n<先复习哪一门>\n' + '很长的补充说明'.repeat(42);
+    await page.fill('#castQuestionInput', question);
+    await selectCastingMode(page, 'manual');
+    for (const [i, value] of [...'966866'].entries()) await page.selectOption('#manualLine' + i, value);
+    await page.click('#manualCastBtn');
+    await simple.waitFor();
+    assert(await page.locator('.plate-view-bar button, #toggleQuestion, #expandPlate').evaluateAll(buttons =>
+      buttons.every(button => button.offsetHeight >= 44 && button.offsetWidth >= 44)));
+    assert(await page.locator('.plate-view-bar button').evaluateAll(buttons => buttons.every(button => {
+      const {x,y,width,height} = button.getBoundingClientRect();
+      return document.elementFromPoint(x + width/2, y + height/2) === button;
+    })));
+    const before = await quota();
+    const text = await plate.textContent();
+    assert.equal(await simple.getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.textContent('#plateQuestion'), question);
+    const questionBox = page.locator('#plateQuestion');
+    const compactHeight = (await questionBox.boundingBox()).height;
+    await page.click('#toggleQuestion');
+    assert((await questionBox.boundingBox()).height > compactHeight);
+    await page.click('#toggleQuestion');
+    assert.equal((await questionBox.boundingBox()).height, compactHeight);
+    assert(await page.locator('#localReading').isVisible());
+    assert(await page.locator('.question-composer').isHidden());
+    assert(await plate.isHidden() && await page.locator('#castCalendarSummary').isHidden());
+    assert(await page.locator('#castDiagram .plate-rule-tag').first().isHidden());
+    await page.locator('#castSummary').evaluate(el => el.scrollIntoView({block:'start'}));
+    await snap('simple');
+    await expand.press('Enter');
+    assert(await plate.isVisible());
+    assert.equal(await expand.getAttribute('aria-expanded'), 'true');
+    await expand.click();
+    assert(await plate.isHidden());
+    await professional.press('Space');
+    assert(await plate.isVisible());
+    assert(await page.locator('#castCalendarSummary').isVisible());
+    assert.equal(await professional.getAttribute('aria-pressed'), 'true');
+    await page.setViewportSize({width:1280, height:900});
+    await page.locator('#castWorkbench #readingWorkspace').waitFor();
+    await page.fill('#questionInput', '尚未提交的解读草稿');
+    await simple.click();
+    assert(await page.locator('#castWorkbench').isHidden());
+    assert.equal(await page.textContent('#plateQuestion'), question);
+    assert.equal(await page.inputValue('#questionInput'), '尚未提交的解读草稿');
+    assert.equal(await plate.textContent(), text);
+    assert.equal(await quota(), before);
+    assert.deepEqual(await history(), []);
+    await snap('desktop');
+    const save = page.locator('#saveCast');
+    await save.click();
+    assert(await page.locator('#journalDialog').isHidden());
+    assert(await page.locator('#localReading').isVisible());
+    assert.match(await save.textContent(), /已存.*查看/);
+    assert.equal(await save.getAttribute('aria-haspopup'), 'dialog');
+    assert.equal((await history()).length, 1);
+    for (let i = 0; i < 2; i++) {
+      await save.click();
+      await page.locator('#journalPlate').waitFor();
+      assert.equal((await history()).length, 1);
+      assert.equal((await history())[0].question, question);
+      assert.equal((await history())[0].type, 'plate');
+      assert.match(await page.textContent('#journalPlate'), /地雷复/);
+      assert.match(await page.textContent('#aiStats'), /AI解读0.*仅存卦盘1/);
+      await page.click('#journalBackBtn');
+      await page.click('#closeJournalBtn');
+      await page.locator('#journalDialog').waitFor({state:'hidden'});
+    }
+    await page.click('#gotoAiTabBtn');
+    await page.fill('#questionInput', question);
+    await page.click('#promptBtn');
+    await page.locator('#readingPrompt').waitFor();
+    const prompt = await page.inputValue('#readingPrompt');
+    assert(prompt.includes(question));
+    await page.fill('#readingPaste', '第1爻可供对照。');
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', {configurable:true, value:'hidden'});
+      document.dispatchEvent(new Event('visibilitychange'));
+      delete document.visibilityState;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.click('#viewCurrentCastBtn');
+    await professional.click();
+    assert.equal(await page.inputValue('#readingPrompt'), prompt);
+    assert.equal(await page.inputValue('#readingPaste'), '第1爻可供对照。');
+    await page.click('#readingImport');
+    await page.locator('.reading-line-chip').first().waitFor();
+    assert.equal((await history()).length, 1);
+    assert.equal((await history())[0].type, 'structured');
+    await simple.click();
+    await page.click('#gotoAiTabBtn');
+    await page.locator('.reading-line-chip').first().click();
+    assert(await plate.isVisible());
+    assert.equal(await expand.getAttribute('aria-expanded'), 'true');
+    assert.equal(await quota(), before);
+    await professional.click();
+    await page.goto(new URL('?c=888888&t=' + (1760000000000).toString(36) + '.480', base).href);
+    await professional.waitFor();
+    assert.equal(await professional.getAttribute('aria-pressed'), 'true');
+    assert(await page.locator('#plateQuestion').isHidden());
+    assert(await plate.isVisible());
+    await simple.click();
+    await page.reload();
+    await simple.waitFor();
+    assert.equal(await simple.getAttribute('aria-pressed'), 'true');
+    assert(await plate.isHidden());
+    assert.equal(await save.textContent(), '存入卦簿');
+    await page.setViewportSize({width:320, height:700});
+    await save.click();
+    await snap('saved');
+    assert(await page.locator('#journalDialog').isHidden());
+    const secondId = (await history())[1].id;
+    await page.click('#gotoAiTabBtn');
+    const adopted = '收到分享后补上的问题';
+    await page.fill('#questionInput', adopted);
+    await page.click('#promptBtn');
+    await page.locator('#readingPrompt').waitFor();
+    await page.click('#viewCurrentCastBtn');
+    assert.equal(await page.textContent('#plateQuestion'), adopted);
+    assert.match(await page.textContent('#platePromptHint'), /问题和卦盘/);
+    assert.equal((await history()).length, 2);
+    assert.equal((await history())[1].id, secondId);
+    assert.equal((await history())[1].question, adopted);
+    await save.click();
+    await page.locator('#journalPlate').waitFor();
+    assert.equal(await page.getAttribute('#journalDetail', 'data-id'), secondId);
+    await page.click('#journalMoreBtn');
+    await page.click('#journalMore [data-action=delete]');
+    await page.click('#confirmOkBtn');
+    await page.click('#closeJournalBtn');
+    await page.locator('#journalDialog').waitFor({state:'hidden'});
+    assert.equal(await save.textContent(), '存入卦簿');
+    assert.equal((await history()).length, 1);
+    await save.click();
+    const resaved = await history();
+    assert.equal(resaved.length, 2);
+    assert.equal(resaved[1].question, adopted);
+    assert.equal(resaved[1].type, 'plate');
+    assert.notEqual(resaved[1].id, secondId);
+    assert.equal(await quota(), before);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+}
+
 async function verifyLaunchModes(browser, base, engine) {
   const cases = engine === 'chromium'
     ? [['android', 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile Safari/537.36'],
@@ -263,7 +422,7 @@ async function verifyFirstPrompt(browser, base, engine) {
     await input.fill(second);
     await page.locator('#castBtn').tap();
     await page.locator('#confirmOkBtn').tap();
-    await page.locator('#castBtn:enabled').waitFor();
+    await page.locator('#castBtn:enabled').waitFor({state:'attached'});
     await copy.tap();
     const next = await page.evaluate(() => window.lastCopied);
     assert(next.includes(second) && !next.includes(first));
@@ -294,6 +453,7 @@ async function verifyFirstPrompt(browser, base, engine) {
     const shared = await page.evaluate(() => window.lastCopied);
     assert(shared.includes('请在这里填写想问的问题') && !shared.includes(first) && !shared.includes(second));
     assert.deepEqual(external, []);
+    await page.locator('#expandPlate').tap();
     for (const [code, name] of [['return-combine', '回头合'], ['return-clash', '回头冲']]) {
       const tag = page.locator('#plateWrap [data-plate-rule=' + code + ']').first();
       await tag.tap();
@@ -381,6 +541,7 @@ async function verifySharedPlate(browser, base, engine) {
       nodes.map(node => node.getAttribute('aria-label'))
     );
     assert.deepEqual(await tags(receiver), await tags(sender));
+    await receiver.locator('[data-plate-view=pro]').click();
     const sharedRule = receiver.locator('#castDiagram [data-plate-rule=wandering]');
     await sharedRule.press('Enter');
     assert.match(await receiver.locator('#castDiagram .plate-rule-fact').textContent(), /泽风大过是震宫的第七卦/);
@@ -532,6 +693,7 @@ try {for(const engine of browserEngines()) {
   await page.locator('#dayLookupTime').fill('10:30');
   await page.locator('#manualCastBtn').click();
   const [primary, changed] = await page.locator('#castDiagram .gua-diagram-label b').allTextContents();
+  await page.locator('[data-plate-view=pro]').click();
   const calendar = page.locator('#castCalendarSummary');
   assert(await calendar.isVisible());
   assert.deepEqual(await calendar.locator('dd').allTextContents(), ['己卯','丙子','戊午','丁巳','子、丑']);
@@ -631,6 +793,7 @@ try {for(const engine of browserEngines()) {
   assert.deepEqual(errors,[]);report.push({engine,width,reset:'reload-back-short-visit-and-30-minute-return',emptyRecast:'no-confirmation',navigation:'two-primary-and-learning-menu',journal:'modal-and-focus-return',errors});
   await page.close();
  }
+ await verifyPlateViews(browser, target || server.resolvedUrls.local[0], engine);
  await verifyLaunchModes(browser, target || server.resolvedUrls.local[0], engine);
  await verifyFirstPrompt(browser, target || server.resolvedUrls.local[0], engine);
  await verifySharedPlate(browser, target || server.resolvedUrls.local[0], engine);

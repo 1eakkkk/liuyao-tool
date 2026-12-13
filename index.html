@@ -44,9 +44,9 @@
   <div class="onboard-card">
     <div class="onboard-scroll" id="onboardScroll" tabindex="0">
       <h3 id="onboardTitle">怎么用这个工具</h3>
-      <div class="onboard-step"><div class="num">1</div><div class="txt">想好一件事，点击 <b>摇卦</b>。已有线下结果，可直接录入六爻。</div></div>
-      <div class="onboard-step"><div class="num">2</div><div class="txt">到 <b>AI 解卦</b> 写下问题。可使用自己的 DeepSeek 或 OpenAI 兼容接口密钥解读，也可导出提示词给其他 AI，再贴回核对。</div></div>
-      <div class="onboard-step"><div class="num">3</div><div class="txt">同一件事继续追问，新事另起一卦。<b>历史记录保存在当前浏览器</b>，重要内容请自行复制留存。</div></div>
+      <div class="onboard-step"><div class="num">1</div><div class="txt">想好一件事，点击<b>摇卦</b>，也可直接录入六爻。<b>新手模式</b>先看卦象导读，切到<b>专业模式</b>可核对四柱和每一爻。</div></div>
+      <div class="onboard-step"><div class="num">2</div><div class="txt">想问 AI，点常用的应用，粘贴后发送，回复可以贴回核对。站内解读可用自己的 DeepSeek 或 OpenAI 兼容接口密钥。</div></div>
+      <div class="onboard-step"><div class="num">3</div><div class="txt">点<b>存入卦簿</b>就能保存问题和原卦。卦簿只存在当前浏览器，换手机前请先备份。</div></div>
   <details class="casting-help" id="onboardVerification"><summary>排盘与核验口径说明</summary>
     <p class="desc"><b>程序算什么</b>　排盘沿用火珠林传统的八宫纳甲，以《增删卜易》为规则对照。浏览器计算本卦格局、四柱干支、进退神、回头生克、月破日冲与飞伏关系等。首次联网缓存后可离线看盘和释义。</p>
     <p class="desc"><b>核对什么</b>　仓库有 1,200 多项自动化测试，覆盖排盘、规则、解读校验和页面功能。解读过程在后台静默核对盘面引用与硬事实，支持点击爻位联动对照。</p>
@@ -235,7 +235,7 @@
           <div class="coin-setting coin-orbit-box stagger-in" style="--d:0" aria-hidden="true"><img class="casting-coins" src="./src/assets/casting-coins.webp" alt="" width="362" height="240" fetchpriority="high"></div>
           <p class="hero-eyebrow stagger-in" style="--d:1">火珠林纳甲法</p>
           <h2 class="casting-title hero-heading stagger-in" style="--d:2"><label for="castQuestionInput">这一卦，想问什么？</label></h2>
-          <p class="casting-description hero-desc balance-text stagger-in" style="--d:3">一次问一件事，写清时间和想做的选择。摇卦后先看白话解读，也可以再问 AI。</p>
+          <p class="casting-description hero-desc balance-text stagger-in" style="--d:3">一次问一件事，写清时间和想做的选择。摇卦后可看卦象导读，也可以再问 AI。</p>
         </header>
         <div class="question-composer composer-card stagger-in" style="--d:4">
           <div class="composer-inner-well">
@@ -291,9 +291,22 @@
       </div>
       <div class="cast-result plate-card">
         <div class="cast-summary" id="castSummary" tabindex="-1" hidden>
+          <div class="plate-view-bar">
+            <div role="group" aria-label="排盘显示模式" class="plate-view-switch">
+              <button type="button" data-plate-view="simple" aria-pressed="true">新手模式</button>
+              <button type="button" data-plate-view="pro" aria-pressed="false">专业模式</button>
+            </div>
+            <button type="button" class="save-cast" id="saveCast" aria-live="polite" title="卦簿保存在当前浏览器">存入卦簿</button>
+          </div>
+          <div class="plate-question" hidden>
+            <span>所问</span>
+            <button id="toggleQuestion" type="button" aria-controls="plateQuestion" aria-expanded="false" hidden>展开问题</button>
+            <p id="plateQuestion"></p>
+          </div>
+          <div class="cast-guide">
           <div id="castDiagram"></div>
           <section class="local-reading" id="localReading" aria-labelledby="localTitle">
-            <header><h3 id="localTitle">卦象初解</h3><span>本机生成 · 无需 AI</span></header>
+            <header><h3 id="localTitle">卦象导读</h3><span>通用卦意 · 无需 AI</span></header>
             <p data-overview></p>
             <details data-lines>
               <summary>看世应与逐爻变化</summary>
@@ -318,6 +331,7 @@
               </dl>
             </details>
           </section>
+          </div>
           <section class="ai-handoff" aria-labelledby="handoffTitle">
             <h3 id="handoffTitle">复制并打开 AI</h3>
             <p id="platePromptHint" class="reading-note plate-share-note" role="status"></p>
@@ -339,6 +353,7 @@
             <button class="cast-btn" id="copyPlatePromptBtn" type="button" aria-describedby="platePromptHint">仅复制提示词</button>
             <button class="ai-btn ghost" id="gotoAiTabBtn" type="button">站内解读<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
           </div>
+          <button type="button" class="plate-expand" id="expandPlate" aria-expanded="false" aria-controls="castCalendarSummary plateWrap">查看完整排盘</button>
           <dl id="castCalendarSummary" class="cast-calendar-summary" aria-label="四柱与旬空">
             <div><dt>年柱</dt><dd data-calendar-field="year_ganzhi"></dd></div>
             <div><dt>月柱</dt><dd data-calendar-field="month_ganzhi"></dd></div>

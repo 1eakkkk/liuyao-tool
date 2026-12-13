@@ -34,6 +34,7 @@ try {
       await selectCastingMode(page,'manual');
       for(let i=0;i<6;i++)await page.locator(`#manualLine${i}`).selectOption(String(canonical.lines[i].yin_yang==='yang'?(canonical.lines[i].moving?9:7):(canonical.lines[i].moving?6:8)));
       await page.locator('#manualCastBtn').click();
+      await page.locator('[data-plate-view=pro]').click();
       await selectCastingMode(page,'step');
       for (const width of [320,390,580,768,1024,1280]) {
         await page.setViewportSize({width,height:844});

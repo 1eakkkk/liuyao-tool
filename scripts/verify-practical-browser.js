@@ -37,6 +37,7 @@ try {
     await selectCastingMode(page, 'manual');
     for (let n = 0; n < 6; n++) await page.locator(`#manualLine${n}`).selectOption('8');
     await page.locator('#manualCastBtn').click();
+    await page.locator('[data-plate-view=pro]').click();
     const plateText = await page.locator('#plateWrap').textContent();
     assert(await page.locator('#castSummary').isVisible());
     assert.equal(await page.locator('.plate-calendar').evaluate(n => n.open), false);

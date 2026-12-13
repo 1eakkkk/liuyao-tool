@@ -56,6 +56,7 @@ try {
     await selectCastingMode(page,'manual');
     for (const [i, value] of [7,8,9,7,6,8].entries()) await page.locator(`#manualLine${i}`).selectOption(String(value));
     await page.locator('#manualCastBtn').click();
+    await page.locator('[data-plate-view=pro]').click();
     await selectCastingMode(page,'step');
     await page.locator('.calendar-settings > summary').click();
     await page.locator('.toast').last().waitFor({ state: 'hidden' });

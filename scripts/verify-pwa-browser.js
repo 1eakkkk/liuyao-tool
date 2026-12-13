@@ -131,6 +131,9 @@ async function offlineFlow(browser, engine, fixture) {
     await button(page, 'newCastBtn').click();
     await selectCastingMode(page, 'quick');
     await button(page, 'castBtn').click();
+    await page.locator('#coinLog').filter({hasText:'上爻'}).waitFor({state:'attached'});
+    assert(await page.locator('#localReading').isVisible());
+    await page.locator('[data-plate-view=pro]').click();
     await expectText(page, 'coinLog', '上爻');
     assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).length, castLog), 1);
     await page.screenshot({path: `${output}/${engine}-390-dark-offline-cast.png`});

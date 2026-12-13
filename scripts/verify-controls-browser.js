@@ -59,6 +59,7 @@ try {
       await page.getByRole('option',{name:/少阴/}).tap();
       for(let i=1;i<6;i++) await page.locator(`#manualLine${i}`).selectOption('8');
       await page.locator('#manualCastBtn').tap();
+      await page.locator('[data-plate-view=pro]').click();
       assert.equal(await page.locator('#manualCastBtn .cast-quota-badge').textContent(),'余 2/3');
       const castDetails = page.locator('#castSummary .plate-calendar > summary');
       await castDetails.tap();

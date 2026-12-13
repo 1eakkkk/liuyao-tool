@@ -1,8 +1,11 @@
 import { castQuestionInput, questionInput, syncCastingQuestion, syncReadingQuestion } from './dom.js';
+import { initializePlateDisplay } from './plate-display.js';
+import { castStore } from '../app/cast-store.js';
+import { savePlate } from '../storage/unified-reading-history.js';
 import { switchTab } from './navigation.js';
 import { initializeWorkbench } from './workbench.js';
-import { bindSheet, isBottomSheet } from './dialogs.js';
-import { dismissJournalLayer, initializeJournalViews, openJournalRecord, renderHistory, resetJournalView } from './history-view.js';
+import { bindSheet, isBottomSheet, showToast } from './dialogs.js';
+import { dismissJournalLayer, initializeJournalViews, openJournalRecord, renderHistory, renderStats, resetJournalView } from './history-view.js';
 import { overdueRegistrationCount } from './judgment-registration.js';
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? true;
@@ -72,6 +75,22 @@ export function initializeExperience() {
     focus.focus({preventScroll:true});
   }
 
+  const save = document.getElementById('saveCast');
+  save.addEventListener('click', () => {
+    const cast = castStore.canonical;
+    if (!cast) return;
+    const result = savePlate(cast);
+    if (result.error) {
+      showToast(result.error, 'error');
+      return;
+    }
+    if (!result.existing) {
+      renderStats();
+      return;
+    }
+    showJournal(save);
+    openJournalRecord(result.id, 'plate');
+  });
   openButton.addEventListener('click', () => showJournal(openButton));
   closeButton.addEventListener('click', () => sheet.close());
   dialog.querySelector('[data-action=close-journal]').addEventListener('click', () => sheet.close());
@@ -146,5 +165,6 @@ export function initializeExperience() {
 
   const labels={readingPrompt:'生成的提示词',readingPaste:'要整理的外部 AI 回复',readingFollow:'继续追问同一件事'};
   for (const [id,label] of Object.entries(labels)) document.getElementById(id)?.setAttribute('aria-label',label);
+  initializePlateDisplay();
   initializeWorkbench();
 }

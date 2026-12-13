@@ -14,6 +14,7 @@ import { renderStats, renderHistory, returnToJournalList } from '../ui/history-v
 import { bindFeedback } from '../ui/outcome-feedback.js';
 import { bindJournalBackup } from '../ui/journal-backup.js';
 import { tabButtons, switchTab } from '../ui/navigation.js';
+import { setPlateExpanded, updatePlateQuestion } from '../ui/plate-display.js';
 import { workbenchOpen, focusWorkbenchPlate } from '../ui/workbench.js';
 import { hidePromptExportBoxes } from '../ui/ai-view.js';
 import { activeProvider, providerReady } from '../ai/provider.js';
@@ -92,6 +93,7 @@ window.updateCurrentCastStatus = function(){
   document.getElementById('castNext').hidden = !plateReady;
   document.getElementById('castSummary').hidden = !plateReady;
   renderCastCalendarSummary(plateReady ? castStore.canonical.calendar : null);
+  updatePlateQuestion(plateReady ? castStore.canonical : null);
   updatePlateShare(plateReady ? castStore.canonical : null);
   if(d && d.guaName){
     const main = document.createElement('span');
@@ -402,6 +404,7 @@ document.getElementById('readingTurns').addEventListener('click', event => {
   const chip = event.target.closest('.reading-line-chip');
   if (!chip || workbenchOpen() || chip.dataset.cast !== castStore.canonical?.meta.cast_id) return;
   document.getElementById('viewCurrentCastBtn').click();
+  setPlateExpanded(true);
   const view = plateWrap.querySelector('table').getClientRects().length ? 'tbody > tr' : '.plate-cards > .plate-card';
   const line = plateWrap.querySelectorAll(view)[6 - Number(chip.dataset.line)];
   if (!line) return;
@@ -424,7 +427,8 @@ document.getElementById('readingTurns').addEventListener('click', event => {
     }, 900);
   }
 });
-document.getElementById('newCastBtn').addEventListener('click', ()=>{
+document.getElementById('newCastBtn').addEventListener('click', event=>{
+  event.currentTarget.closest('.cast-result').classList.add('show-composer');
   if (workbenchOpen() && !document.getElementById('caster').classList.contains('active')) switchTab('caster', {animate:false});
   if (state.castMode === 'manual') modeSettings.open = true;
   document.querySelector('.question-composer').scrollIntoView({block:'start',behavior:'instant'});
@@ -713,6 +717,7 @@ interpretBtn.addEventListener('click', async (event) => {
     }
 
     aiStatus.textContent = '正在准备解读…';
+    window.updateCurrentCastStatus();
     await startReading(castStore.canonical, 'api', { backgroundSearch });
     aiStatus.textContent = '';
   } catch (e) {
@@ -772,6 +777,7 @@ promptBtn.addEventListener('click', async (event) => {
       await performBackgroundCast(physicalInput, (done, total) => { aiStatus.textContent = `正在后台起卦 · ${done}/${total} 爻`; });
     }
 
+    window.updateCurrentCastStatus();
     await startReading(castStore.canonical, 'external', { backgroundSearch });
     aiStatus.textContent = '';
   } catch (e) {

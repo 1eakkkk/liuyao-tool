@@ -1,3 +1,4 @@
+import { updatePlateSave } from './plate-display.js';
 import { showToast } from './dialogs.js';
 import { registrationHtml, registrationReviewList, renderRegistrationLibrary } from './judgment-registration.js';
 import { normalizeLegacyCast, toLegacyCast } from '../core/normalize.js';
@@ -70,8 +71,8 @@ function historyCastHtml(cast, ts) {
   </div>`;
 }
 
-function renderStats(){
-  const list = loadHistory();
+function renderStats(list = loadHistory()){
+  updatePlateSave(list);
   if(!list.length){ aiStats.textContent = ''; return; }
   // tokens/费用改从终身计数器读（不受历史记录 HISTORY_MAX 裁剪影响，见 loadLifetimeStats 上方注释），
   // 卦数/问答轮数依然从当前历史列表现算——这两项本来就是"当前还留着的记录"的计数，
@@ -81,7 +82,9 @@ function renderStats(){
   // "输出提示词"那条路径现在也会写历史，但它没调AI、不产生token/费用，混进"累计解读"的
   // 卦数里容易让人误以为都是AI解读；这里把"提示词导出"单独报个数，list.length依然是总条数。
   const promptCount = list.filter(r => r.type === 'prompt').length;
-  const breakdown = promptCount ? `（AI解读${list.length-promptCount} · 提示词导出${promptCount}）` : '';
+  const plates = list.filter(r => r.type === 'plate').length;
+  const breakdown = promptCount || plates
+    ? '（AI解读' + (list.length - promptCount - plates) + ' · 提示词导出' + promptCount + (plates ? ' · 仅存卦盘' + plates : '') + '）' : '';
   aiStats.innerHTML = `累计 <b>${list.length}</b> 卦${breakdown} · 问答共 <b>${totalRounds}</b> 轮 · 共 <b>${lifetime.tokens.toLocaleString()}</b> tokens · DeepSeek 已估算费用 <b>¥${lifetime.cost.toFixed(4)}</b>`;
 }
 
@@ -115,6 +118,7 @@ function answerHtml(record, turn, first, hasLines) {
 }
 
 function metadata(record) {
+  if (record.type === 'plate') return '仅存卦盘，未调用 AI';
   if (record.type === 'prompt') return '仅导出提示词，未调用 AI';
   if (record.externalOnly) return record.readingMode === 'structured' ? '外部 AI 回复，本站未产生 API 费用' : '外部 AI 回复 · 未核对';
   const tokens = record.totalTokens == null ? '未返回用量' : `${record.totalTokens} token`;
@@ -249,6 +253,7 @@ function activateTab(next, focus = true) {
 export function openJournalRecord(id, section = 'reading') {
   selected = records.find(record => String(record.id) === id);
   if (!selected) return false;
+  if (selected.type === 'plate' && section === 'reading') section = 'plate';
   if (view === 'list') rememberList();
   setView('detail');
   renderDetail(loadRegistrations(), loadFeedback());
@@ -485,7 +490,7 @@ function renderHistory() {
     const heading = group !== lastGroup ? `<h4 class="history-group-title">${group}</h4>` : '';
     lastGroup = group;
     const followups = turns.slice(1).filter(turn => turn.role === 'user').length;
-    const state = statuses[record.reviewState] || (record.standalone ? '留存' : followups ? `${followups} 次追问` : record.type === 'prompt' ? '提示词' : '');
+    const state = statuses[record.reviewState] || (record.standalone ? '留存' : followups ? `${followups} 次追问` : record.type === 'prompt' ? '提示词' : record.type === 'plate' ? '原卦' : '');
     const stamp = new Date(record.ts);
     const date = record.ts && Number.isFinite(stamp.getTime()) ? `${stamp.getMonth()+1}/${stamp.getDate()}` : '';
     return `${heading}<div class="history-item" data-id="${esc(String(record.id))}">
@@ -506,7 +511,7 @@ function renderHistory() {
   if (!history.length && management.contains(document.activeElement)) el('journalBackBtn').focus({preventScroll:true});
   management.hidden = aiStats.closest('.history-stats').hidden = !history.length;
   el('exportFeedbackBtn').hidden = !records.length;
-  renderStats();
+  renderStats(history);
   if (el('registrationLibrary').open) renderRegistrationLibrary();
 
   if (view === 'detail' && selected) {
